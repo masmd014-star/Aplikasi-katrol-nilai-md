@@ -1,0 +1,2372 @@
+```html
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Katrol Nilai - Bantu Guru Yuk</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <!-- SheetJS (xlsx) untuk baca/tulis Excel & CSV -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                    },
+                    colors: {
+                        tealbrand: {
+                            50: '#f0fdfa',
+                            100: '#ccfbf1',
+                            200: '#99f6e4',
+                            500: '#14b8a6',
+                            600: '#0d9488',
+                            700: '#0f766e',
+                            800: '#115e59',
+                            900: '#134e4a',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f3f6f8;
+            color: #1e293b;
+        }
+        /* Custom Scrollbar untuk tabel spreadsheet */
+        .sheet-scroll::-webkit-scrollbar { height: 8px; width: 6px; }
+        .sheet-scroll::-webkit-scrollbar-track { background: #f1f5f9; }
+        .sheet-scroll::-webkit-scrollbar-thumb { background: #94a3b8; border-radius: 4px; }
+        
+        /* Gaya sel input spreadsheet kuning seperti referensi */
+        .cell-yellow {
+            background-color: #fefce8;
+            transition: background-color 0.15s, box-shadow 0.15s;
+        }
+        .cell-yellow:focus {
+            background-color: #fef9c3;
+            outline: 2px solid #0d9488;
+            outline-offset: -2px;
+        }
+        .cell-gray {
+            background-color: #f1f5f9;
+            color: #334155;
+        }
+        /* Marquee info ticker di bawah */
+        @keyframes marquee {
+            0% { transform: translateX(0%); }
+            100% { transform: translateX(-50%); }
+        }
+        .animate-marquee {
+            display: inline-flex;
+            white-space: nowrap;
+            animation: marquee 28s linear infinite;
+        }
+        .animate-marquee:hover {
+            animation-play-state: paused;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col pb-28">
+
+    <!-- Top Header & Banner Install -->
+    <header class="bg-tealbrand-700 text-white sticky top-0 z-40 shadow-sm">
+        <div class="max-w-5xl mx-auto px-4 py-2.5 flex items-center justify-between gap-2 text-xs">
+            <div class="flex items-center gap-2 font-medium truncate">
+                <i data-lucide="smartphone" class="w-4 h-4 shrink-0 text-tealbrand-200"></i>
+                <span class="truncate">Bantu Guru Yuk — <strong>Katrol Nilai & Pengolah Rapor</strong></span>
+            </div>
+            <div class="flex items-center gap-2 shrink-0">
+                <button onclick="openModal('modal-petunjuk')" class="px-2.5 py-1 bg-white text-tealbrand-800 font-semibold rounded-md hover:bg-tealbrand-50 transition text-[11px]">
+                    Petunjuk
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Container -->
+    <main class="max-w-5xl w-full mx-auto px-3 sm:px-5 pt-4 space-y-3.5 flex-1">
+
+        <!-- 1. Switcher Mode Utama: Nilai Rapor vs Katrol Cepat -->
+        <div class="grid grid-cols-2 gap-2.5">
+            <button id="tab-mode-rapor" onclick="switchAppMode('rapor')" class="text-left p-3 sm:p-3.5 rounded-xl border-2 border-tealbrand-600 bg-tealbrand-50/90 shadow-sm transition flex items-start gap-2.5">
+                <div class="mt-0.5 text-tealbrand-700 shrink-0">
+                    <i data-lucide="file-spreadsheet" class="w-5 h-5"></i>
+                </div>
+                <div class="min-w-0">
+                    <div class="font-bold text-xs sm:text-sm text-tealbrand-900 truncate">Nilai Rapor</div>
+                    <div class="text-[11px] text-tealbrand-700/80 leading-tight mt-0.5 line-clamp-1">Banyak nilai & mapel, pakai bobot</div>
+                </div>
+            </button>
+
+            <button id="tab-mode-cepat" onclick="switchAppMode('cepat')" class="text-left p-3 sm:p-3.5 rounded-xl border border-slate-200 bg-white hover:border-tealbrand-300 shadow-sm transition flex items-start gap-2.5">
+                <div class="mt-0.5 text-slate-500 shrink-0" id="icon-mode-cepat">
+                    <i data-lucide="trending-up" class="w-5 h-5"></i>
+                </div>
+                <div class="min-w-0">
+                    <div class="font-bold text-xs sm:text-sm text-slate-800 truncate" id="title-mode-cepat">Katrol Cepat</div>
+                    <div class="text-[11px] text-slate-500 leading-tight mt-0.5 line-clamp-1">1 nilai per siswa, langsung dikatrol</div>
+                </div>
+            </button>
+        </div>
+
+        <!-- ===================================================================== -->
+        <!-- MODE A: NILAI RAPOR (5 LANGKAH WIZARD SEPERTI GAMBAR 1 - 6)            -->
+        <!-- ===================================================================== -->
+        <div id="view-mode-rapor" class="space-y-3.5">
+
+            <!-- Bar Kelas Aktif -->
+            <div class="bg-white rounded-xl border border-slate-200/90 px-4 py-2.5 shadow-sm flex items-center justify-between">
+                <div class="flex items-center gap-2.5">
+                    <div class="w-8 h-8 rounded-lg bg-tealbrand-50 text-tealbrand-700 flex items-center justify-center">
+                        <i data-lucide="graduation-cap" class="w-4 h-4"></i>
+                    </div>
+                    <div>
+                        <div class="text-[11px] text-slate-400 font-medium leading-none">Sedang dibuka</div>
+                        <div class="text-sm font-bold text-slate-800 mt-0.5" id="display-kelas-aktif">Kelas 5</div>
+                    </div>
+                </div>
+                <button onclick="openModal('modal-kelas')" class="px-3 py-1.5 rounded-lg border border-tealbrand-600 text-tealbrand-700 hover:bg-tealbrand-50 text-xs font-semibold transition">
+                    Kelas lain
+                </button>
+            </div>
+
+            <!-- Stepper 5 Langkah -->
+            <div class="px-2 py-1">
+                <div class="relative flex items-center justify-between max-w-2xl mx-auto">
+                    <!-- Garis penghubung -->
+                    <div class="absolute left-6 right-6 top-3.5 h-0.5 bg-slate-200 -z-10"></div>
+                    
+                    <!-- Step 1 -->
+                    <button onclick="goToStep(1)" class="flex flex-col items-center gap-1 group">
+                        <div id="step-circle-1" class="w-7 h-7 rounded-full bg-tealbrand-600 text-white text-xs font-bold flex items-center justify-center shadow-sm transition">1</div>
+                        <span id="step-label-1" class="text-[11px] font-bold text-slate-800">Kelas</span>
+                    </button>
+
+                    <!-- Step 2 -->
+                    <button onclick="goToStep(2)" class="flex flex-col items-center gap-1 group">
+                        <div id="step-circle-2" class="w-7 h-7 rounded-full bg-emerald-500 text-white text-xs font-bold flex items-center justify-center shadow-sm transition">✓</div>
+                        <span id="step-label-2" class="text-[11px] font-medium text-slate-500">Bobot</span>
+                    </button>
+
+                    <!-- Step 3 -->
+                    <button onclick="goToStep(3)" class="flex flex-col items-center gap-1 group">
+                        <div id="step-circle-3" class="w-7 h-7 rounded-full bg-emerald-500 text-white text-xs font-bold flex items-center justify-center shadow-sm transition">✓</div>
+                        <span id="step-label-3" class="text-[11px] font-medium text-slate-500">Katrol</span>
+                    </button>
+
+                    <!-- Step 4 -->
+                    <button onclick="goToStep(4)" class="flex flex-col items-center gap-1 group">
+                        <div id="step-circle-4" class="w-7 h-7 rounded-full bg-emerald-500 text-white text-xs font-bold flex items-center justify-center shadow-sm transition">✓</div>
+                        <span id="step-label-4" class="text-[11px] font-medium text-slate-500">Isi Nilai</span>
+                    </button>
+
+                    <!-- Step 5 -->
+                    <button onclick="goToStep(5)" class="flex flex-col items-center gap-1 group">
+                        <div id="step-circle-5" class="w-7 h-7 rounded-full bg-white border border-slate-300 text-slate-500 text-xs font-bold flex items-center justify-center transition">5</div>
+                        <span id="step-label-5" class="text-[11px] font-medium text-slate-500">Hasil</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Banner Judul Langkah -->
+            <div class="bg-tealbrand-50/90 border border-tealbrand-200/80 rounded-xl p-3.5 sm:p-4">
+                <div class="text-[10px] font-extrabold uppercase tracking-wider text-tealbrand-700" id="step-badge">LANGKAH 1 DARI 5</div>
+                <h2 class="text-base sm:text-lg font-extrabold text-slate-900 mt-0.5" id="step-title">Isi data kelas</h2>
+                <p class="text-xs text-slate-600 mt-0.5 leading-relaxed" id="step-desc">Tulis kelas dan semester. KKTP dan batas predikat sudah terisi umum, ubah kalau sekolah memakai angka lain.</p>
+            </div>
+
+            <!-- ==================== LANGKAH 1: KELAS, KKTP & PREDIKAT ==================== -->
+            <div id="step-content-1" class="bg-white rounded-xl border border-slate-200/90 p-4 sm:p-5 shadow-sm space-y-4">
+                <div class="flex items-center gap-2 font-bold text-xs sm:text-sm text-slate-800">
+                    <i data-lucide="settings-2" class="w-4 h-4 text-tealbrand-600"></i>
+                    <span>Kelas, KKTP & Predikat</span>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                    <div>
+                        <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">KELAS</label>
+                        <input type="text" id="rapor-kelas" value="5" oninput="syncIdentitas()" class="w-full px-3 py-2 rounded-lg border border-slate-200 bg-slate-50/60 text-sm font-medium focus:outline-none focus:border-tealbrand-600 focus:bg-white">
+                    </div>
+                    <div>
+                        <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">SEMESTER / TAHUN AJARAN</label>
+                        <input type="text" id="rapor-semester" value="Ganjil 2026/2027" oninput="syncIdentitas()" class="w-full px-3 py-2 rounded-lg border border-slate-200 bg-slate-50/60 text-sm font-medium focus:outline-none focus:border-tealbrand-600 focus:bg-white">
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">NILAI KETUNTASAN (KKTP)</label>
+                    <input type="number" id="rapor-kktp" value="75" min="0" max="100" oninput="recalculateAll()" class="w-full px-3 py-2 rounded-lg border border-slate-200 bg-slate-50/60 text-sm font-semibold focus:outline-none focus:border-tealbrand-600 focus:bg-white">
+                </div>
+
+                <div>
+                    <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1.5">PREDIKAT (NILAI MINIMAL)</label>
+                    <div class="grid grid-cols-3 gap-2.5">
+                        <div>
+                            <span class="block text-[11px] font-bold text-slate-600 mb-1">A</span>
+                            <input type="number" id="rapor-pred-a" value="90" oninput="recalculateAll()" class="w-full px-3 py-2 rounded-lg border border-slate-200 bg-slate-50/60 text-sm font-semibold focus:outline-none focus:border-tealbrand-600 focus:bg-white">
+                        </div>
+                        <div>
+                            <span class="block text-[11px] font-bold text-slate-600 mb-1">B</span>
+                            <input type="number" id="rapor-pred-b" value="80" oninput="recalculateAll()" class="w-full px-3 py-2 rounded-lg border border-slate-200 bg-slate-50/60 text-sm font-semibold focus:outline-none focus:border-tealbrand-600 focus:bg-white">
+                        </div>
+                        <div>
+                            <span class="block text-[11px] font-bold text-slate-600 mb-1">C</span>
+                            <input type="number" id="rapor-pred-c" value="70" oninput="recalculateAll()" class="w-full px-3 py-2 rounded-lg border border-slate-200 bg-slate-50/60 text-sm font-semibold focus:outline-none focus:border-tealbrand-600 focus:bg-white">
+                        </div>
+                    </div>
+                    <p class="text-[11px] text-slate-400 mt-1.5">Di bawah nilai C = predikat D. Pengaturan ini berlaku untuk semua mapel.</p>
+                </div>
+            </div>
+
+            <!-- ==================== LANGKAH 2: ATUR BOBOT NILAI ==================== -->
+            <div id="step-content-2" class="hidden bg-white rounded-xl border border-slate-200/90 p-4 sm:p-5 shadow-sm space-y-3.5">
+                <div class="flex items-center gap-2 font-bold text-xs sm:text-sm text-slate-800">
+                    <i data-lucide="bar-chart-2" class="w-4 h-4 text-tealbrand-600"></i>
+                    <span>Nilai apa saja yang dipakai?</span>
+                </div>
+                <p class="text-[11px] text-slate-500">Centang yang dipakai, lalu isi persennya. Angka di kanan = berapa persen nilai itu ikut menentukan nilai rapor.</p>
+
+                <div class="divide-y divide-slate-100 border-t border-b border-slate-100" id="bobot-list">
+                    <!-- Item Bobot dirender via JS -->
+                </div>
+
+                <!-- Indikator Total Bobot -->
+                <div id="bobot-status-box" class="px-3.5 py-2.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-bold">
+                    Total bobot 100%. Pas.
+                </div>
+
+                <button onclick="bulatkanBobot100()" class="w-full py-2.5 rounded-lg border border-slate-200 hover:bg-slate-50 text-xs font-bold text-slate-700 transition">
+                    Bulatkan total jadi 100%
+                </button>
+
+                <label class="flex items-start gap-2.5 pt-1 cursor-pointer">
+                    <input type="checkbox" id="bobot-abaikan-kosong" checked onchange="recalculateAll()" class="mt-0.5 w-4 h-4 rounded accent-tealbrand-600">
+                    <span class="text-xs text-slate-700 font-medium leading-snug">Kalau ada nilai siswa yang kosong (misal tidak ikut ASTS), nilainya tidak anjlok. Biarkan tercentang.</span>
+                </label>
+            </div>
+
+            <!-- ==================== LANGKAH 3: PENGATURAN KATROL ==================== -->
+            <div id="step-content-3" class="hidden space-y-3">
+                <div class="bg-white rounded-xl border border-slate-200/90 p-4 sm:p-5 shadow-sm space-y-3.5">
+                    <div class="flex items-center gap-2 font-bold text-xs sm:text-sm text-slate-800">
+                        <i data-lucide="life-buoy" class="w-4 h-4 text-tealbrand-600"></i>
+                        <span>Mau dikatrol atau tidak?</span>
+                    </div>
+
+                    <!-- Opsi Target Katrol A / B / C -->
+                    <div class="space-y-2" id="rapor-target-katrol">
+                        <div onclick="setRaporTarget('none')" id="target-opt-none" class="p-3 rounded-xl border border-slate-200 cursor-pointer transition">
+                            <div class="font-bold text-xs text-slate-800">A. Tidak dikatrol</div>
+                            <div class="text-[11px] text-slate-500 mt-0.5">Nilai rapor = nilai asli sesuai bobot. Cocok kalau nilai kelas sudah bagus.</div>
+                        </div>
+
+                        <div onclick="setRaporTarget('ujian')" id="target-opt-ujian" class="p-3 rounded-xl border-2 border-tealbrand-600 bg-tealbrand-50/60 cursor-pointer transition">
+                            <div class="font-bold text-xs text-tealbrand-900">B. Katrol nilai ujian saja</div>
+                            <div class="text-[11px] text-tealbrand-800/80 mt-0.5">Yang dinaikkan hanya nilai ASTS & ASAS. Nilai harian tetap asli.</div>
+                        </div>
+
+                        <div onclick="setRaporTarget('rapor')" id="target-opt-rapor" class="p-3 rounded-xl border border-slate-200 cursor-pointer transition">
+                            <div class="font-bold text-xs text-slate-800">C. Katrol nilai rapor</div>
+                            <div class="text-[11px] text-slate-500 mt-0.5">Nilai dihitung dulu, lalu nilai rapornya yang dinaikkan. Paling sering dipakai.</div>
+                        </div>
+                    </div>
+
+                    <!-- Sub-box Cara Menaikkan Nilai -->
+                    <div id="box-cara-menaikkan" class="p-3.5 rounded-xl bg-tealbrand-50/40 border border-tealbrand-200/80 space-y-2.5">
+                        <div class="font-bold text-xs text-slate-800">Cara menaikkan nilai</div>
+
+                        <div class="space-y-2">
+                            <!-- Metode 1: Atur terendah & tertinggi -->
+                            <div onclick="setRaporMetode('minmax')" id="rmetode-minmax" class="p-3 rounded-xl border-2 border-tealbrand-600 bg-tealbrand-50 cursor-pointer transition flex items-start gap-2.5">
+                                <i data-lucide="target" class="w-4 h-4 text-tealbrand-700 mt-0.5 shrink-0"></i>
+                                <div>
+                                    <div class="font-bold text-xs text-tealbrand-900">Atur terendah & tertinggi</div>
+                                    <div class="text-[11px] text-tealbrand-800/80">Paling adil. Contoh: 50 jadi 75, 90 jadi 95, yang lain naik seimbang.</div>
+                                </div>
+                            </div>
+
+                            <!-- Metode 2: Tambah poin -->
+                            <div onclick="setRaporMetode('tambah')" id="rmetode-tambah" class="p-3 rounded-xl border border-slate-200 bg-white cursor-pointer transition flex items-start gap-2.5">
+                                <i data-lucide="plus" class="w-4 h-4 text-slate-500 mt-0.5 shrink-0"></i>
+                                <div>
+                                    <div class="font-bold text-xs text-slate-800">Tambah poin</div>
+                                    <div class="text-[11px] text-slate-500">Semua siswa dapat tambahan sama, misal +5.</div>
+                                </div>
+                            </div>
+
+                            <!-- Metode 3: Naikkan ke KKTP -->
+                            <div onclick="setRaporMetode('kktp')" id="rmetode-kktp" class="p-3 rounded-xl border border-slate-200 bg-white cursor-pointer transition flex items-start gap-2.5">
+                                <i data-lucide="trending-up" class="w-4 h-4 text-slate-500 mt-0.5 shrink-0"></i>
+                                <div>
+                                    <div class="font-bold text-xs text-slate-800">Naikkan ke KKTP</div>
+                                    <div class="text-[11px] text-slate-500">Yang belum tuntas dinaikkan pas KKTP. Yang sudah tuntas tetap.</div>
+                                </div>
+                            </div>
+
+                            <!-- Metode 4: Rumus akar -->
+                            <div onclick="setRaporMetode('akar')" id="rmetode-akar" class="p-3 rounded-xl border border-slate-200 bg-white cursor-pointer transition flex items-start gap-2.5">
+                                <i data-lucide="radical" class="w-4 h-4 text-slate-500 mt-0.5 shrink-0"></i>
+                                <div>
+                                    <div class="font-bold text-xs text-slate-800">Rumus akar</div>
+                                    <div class="text-[11px] text-slate-500">Akar nilai x 10. Contoh: 49 jadi 70, 81 jadi 90.</div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Parameter dinamis sesuai metode -->
+                        <div id="param-minmax" class="grid grid-cols-2 gap-2.5 pt-1">
+                            <div>
+                                <label class="block text-[10px] font-bold uppercase text-slate-500 mb-1">SISWA TERENDAH DAPAT</label>
+                                <input type="number" id="rapor-katrol-min" value="75" oninput="recalculateAll()" class="w-full px-3 py-2 rounded-lg border border-slate-200 bg-white text-xs font-bold">
+                            </div>
+                            <div>
+                                <label class="block text-[10px] font-bold uppercase text-slate-500 mb-1">SISWA TERTINGGI DAPAT</label>
+                                <input type="number" id="rapor-katrol-max" value="95" oninput="recalculateAll()" class="w-full px-3 py-2 rounded-lg border border-slate-200 bg-white text-xs font-bold">
+                            </div>
+                        </div>
+
+                        <div id="param-tambah" class="hidden pt-1">
+                            <label class="block text-[10px] font-bold uppercase text-slate-500 mb-1">TAMBAH BERAPA POIN?</label>
+                            <input type="number" id="rapor-katrol-poin" value="5" oninput="recalculateAll()" class="w-full px-3 py-2 rounded-lg border border-slate-200 bg-white text-xs font-bold">
+                        </div>
+
+                        <label class="flex items-center gap-2 pt-1 cursor-pointer">
+                            <input type="checkbox" id="rapor-tidak-turun" checked onchange="recalculateAll()" class="w-4 h-4 rounded accent-tealbrand-600">
+                            <span class="text-xs font-bold text-slate-700">Nilai siswa tidak boleh turun.</span>
+                        </label>
+                        <p class="text-[11px] text-slate-500 leading-relaxed">Contoh: nilai kelas 50 sampai 90. Diatur 75 dan 95, maka 50 jadi 75, 90 jadi 95, dan nilai di antaranya naik seimbang. Urutan siswa tidak berubah.</p>
+                    </div>
+                </div>
+
+                <!-- Accordion Pengaturan Lanjutan -->
+                <div class="bg-white rounded-xl border border-slate-200/90 overflow-hidden shadow-sm">
+                    <button onclick="toggleAccordion('adv-settings')" class="w-full p-4 flex items-center justify-between text-left">
+                        <div class="flex items-center gap-2.5">
+                            <i data-lucide="settings" class="w-4 h-4 text-tealbrand-600"></i>
+                            <div>
+                                <div class="font-bold text-xs text-slate-800">Pengaturan lanjutan</div>
+                                <div class="text-[11px] text-slate-400">Hitungan kehadiran, nilai sikap, pembulatan, dan cara peringkat. Boleh dilewati.</div>
+                            </div>
+                        </div>
+                        <i data-lucide="chevron-down" class="w-4 h-4 text-slate-400"></i>
+                    </button>
+                    <div id="adv-settings" class="hidden px-4 pb-4 pt-1 border-t border-slate-100 grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                        <div>
+                            <label class="block text-[10px] font-bold uppercase text-slate-500 mb-1">POTONGAN PER ALPA (A)</label>
+                            <input type="number" id="adv-potong-alpa" value="5" oninput="recalculateAll()" class="w-full px-3 py-1.5 rounded-lg border border-slate-200 bg-slate-50 font-semibold">
+                        </div>
+                        <div>
+                            <label class="block text-[10px] font-bold uppercase text-slate-500 mb-1">PEMBULATAN NILAI RAPOR</label>
+                            <select id="adv-pembulatan" onchange="recalculateAll()" class="w-full px-3 py-1.5 rounded-lg border border-slate-200 bg-slate-50 font-semibold">
+                                <option value="round">Bilangan Bulat (Standar Rapor)</option>
+                                <option value="decimal">1 Angka Belakang Koma</option>
+                            </select>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ==================== LANGKAH 4: ISI NILAI SISWA (SPREADSHEET) ==================== -->
+            <div id="step-content-4" class="hidden space-y-3">
+                <div class="bg-white rounded-xl border border-slate-200/90 p-3.5 sm:p-4 shadow-sm space-y-3">
+                    <!-- Tab Mata Pelajaran -->
+                    <div class="flex items-center gap-1.5 overflow-x-auto pb-1" id="mapel-tabs-container">
+                        <!-- Dirender via JS -->
+                    </div>
+
+                    <!-- Header Mapel Aktif -->
+                    <div class="flex items-center justify-between">
+                        <div class="flex items-center gap-1.5 font-bold text-xs sm:text-sm text-slate-800">
+                            <i data-lucide="file-text" class="w-4 h-4 text-tealbrand-600"></i>
+                            <span id="active-mapel-title">Nilai Bahasa Indonesia</span>
+                        </div>
+                        <button onclick="openModal('modal-atur-mapel')" class="text-xs font-semibold text-tealbrand-700 hover:underline flex items-center gap-1">
+                            <span>Atur mapel</span>
+                            <i data-lucide="arrow-down" class="w-3 h-3"></i>
+                        </button>
+                    </div>
+
+                    <p class="text-[11px] text-slate-400">Ketik nama dan nilai di kotak kuning. Enter untuk turun. Kotak abu-abu terhitung sendiri.</p>
+
+                    <!-- 4 Kartu Ringkasan Mapel -->
+                    <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                        <div class="p-2.5 rounded-xl border border-slate-200/80 text-center bg-slate-50/40">
+                            <div class="text-sm font-extrabold text-slate-800" id="mstat-siswa">1</div>
+                            <div class="text-[10px] font-bold text-slate-400 uppercase mt-0.5">SISWA</div>
+                        </div>
+                        <div class="p-2.5 rounded-xl border border-slate-200/80 text-center bg-slate-50/40">
+                            <div class="text-sm font-extrabold text-tealbrand-700"><span id="mstat-avg-asli">62</span> → <span id="mstat-avg-rapor">62</span></div>
+                            <div class="text-[10px] font-bold text-slate-400 uppercase mt-0.5">RATA-RATA</div>
+                        </div>
+                        <div class="p-2.5 rounded-xl border border-slate-200/80 text-center bg-slate-50/40">
+                            <div class="text-sm font-extrabold text-emerald-600" id="mstat-tuntas">0 / 1</div>
+                            <div class="text-[10px] font-bold text-slate-400 uppercase mt-0.5" id="mstat-kktp-label">TUNTAS KKTP 75</div>
+                        </div>
+                        <div class="p-2.5 rounded-xl border border-slate-200/80 text-center bg-slate-50/40">
+                            <div class="text-sm font-extrabold text-amber-600" id="mstat-minmax">62 / 62</div>
+                            <div class="text-[10px] font-bold text-slate-400 uppercase mt-0.5">TERTINGGI / TERENDAH</div>
+                        </div>
+                    </div>
+
+                    <!-- Tabel Spreadsheet Scrollable -->
+                    <div class="overflow-x-auto sheet-scroll border border-slate-300 rounded-lg">
+                        <table class="w-full border-collapse text-xs whitespace-nowrap" id="spreadsheet-table">
+                            <thead>
+                                <tr class="bg-tealbrand-800 text-white text-[11px]">
+                                    <th rowspan="2" class="border border-tealbrand-700 px-2.5 py-2 text-center w-9 sticky left-0 bg-tealbrand-800 z-20">No</th>
+                                    <th rowspan="2" class="border border-tealbrand-700 px-3 py-2 text-left min-w-[140px] sticky left-9 bg-tealbrand-800 z-20">Nama Murid</th>
+                                    <th colspan="6" class="border border-tealbrand-700 px-2 py-1 text-center">Harian</th>
+                                    <th colspan="2" class="border border-tealbrand-700 px-2 py-1 text-center">Semester</th>
+                                    <th colspan="3" class="border border-tealbrand-700 px-2 py-1 text-center">Absen</th>
+                                    <th colspan="2" class="border border-tealbrand-700 px-2 py-1 text-center">Afirmasi</th>
+                                    <th colspan="7" class="border border-tealbrand-700 px-2 py-1 text-center bg-slate-700">Hasil (otomatis)</th>
+                                </tr>
+                                <tr class="bg-tealbrand-700 text-white text-[10px]">
+                                    <th class="border border-tealbrand-600 px-2 py-1.5 text-center w-12">NH 1</th>
+                                    <th class="border border-tealbrand-600 px-2 py-1.5 text-center w-12">NH 2</th>
+                                    <th class="border border-tealbrand-600 px-2 py-1.5 text-center w-12">NH 3</th>
+                                    <th class="border border-tealbrand-600 px-2 py-1.5 text-center w-12">NH 4</th>
+                                    <th class="border border-tealbrand-600 px-2 py-1.5 text-center w-12">NH 5</th>
+                                    <th class="border border-tealbrand-600 px-2 py-1.5 text-center w-12">NH 6</th>
+                                    <th class="border border-tealbrand-600 px-2 py-1.5 text-center w-12">ASTS</th>
+                                    <th class="border border-tealbrand-600 px-2 py-1.5 text-center w-12">ASAS</th>
+                                    <th class="border border-tealbrand-600 px-2 py-1.5 text-center w-10">S</th>
+                                    <th class="border border-tealbrand-600 px-2 py-1.5 text-center w-10">I</th>
+                                    <th class="border border-tealbrand-600 px-2 py-1.5 text-center w-10">A</th>
+                                    <th class="border border-tealbrand-600 px-2 py-1.5 text-center w-11">Sikap</th>
+                                    <th class="border border-tealbrand-600 px-2 py-1.5 text-center w-11">Aktif</th>
+                                    <!-- Kolom Hasil Otomatis -->
+                                    <th class="border border-slate-600 bg-slate-700 px-2 py-1.5 text-center">Rata NH</th>
+                                    <th class="border border-slate-600 bg-slate-700 px-2 py-1.5 text-center">Hadir</th>
+                                    <th class="border border-slate-600 bg-slate-700 px-2 py-1.5 text-center">Sblm Katrol</th>
+                                    <th class="border border-slate-600 bg-slate-700 px-2 py-1.5 text-center">Nilai Rapor</th>
+                                    <th class="border border-slate-600 bg-slate-700 px-2 py-1.5 text-center">Predikat</th>
+                                    <th class="border border-slate-600 bg-slate-700 px-2 py-1.5 text-center">Rank</th>
+                                    <th class="border border-slate-600 bg-slate-700 px-2 py-1.5 text-center">Ket</th>
+                                </tr>
+                            </thead>
+                            <tbody id="spreadsheet-body">
+                                <!-- Baris siswa dirender via JS -->
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <button onclick="tambahBarisSiswa(5)" class="w-full py-2.5 rounded-lg border border-slate-200 hover:bg-slate-50 text-xs font-bold text-slate-700 transition">
+                        + Tambah 5 baris
+                    </button>
+
+                    <p class="text-[11px] text-slate-400" id="catatan-katrol-aktif">Nilai ASTS dan ASAS sudah dikatrol dulu, baru digabung dengan nilai harian.</p>
+
+                    <!-- Accordion Isi dari Excel & alat lain -->
+                    <div class="border border-slate-200 rounded-xl overflow-hidden">
+                        <button onclick="toggleAccordion('excel-tools-box')" class="w-full p-3.5 flex items-center justify-between text-left bg-slate-50/50 hover:bg-slate-50">
+                            <div class="flex items-center gap-2.5">
+                                <i data-lucide="upload" class="w-4 h-4 text-tealbrand-600"></i>
+                                <div>
+                                    <div class="font-bold text-xs text-slate-800">Isi dari Excel & alat lain</div>
+                                    <div class="text-[11px] text-slate-400">Upload file, unduh template, isi contoh kelas.</div>
+                                </div>
+                            </div>
+                            <i data-lucide="chevron-down" class="w-4 h-4 text-slate-400"></i>
+                        </button>
+                        <div id="excel-tools-box" class="hidden p-3.5 border-t border-slate-200 grid grid-cols-1 sm:grid-cols-3 gap-2">
+                            <button onclick="document.getElementById('rapor-excel-upload').click()" class="py-2 px-3 rounded-lg bg-tealbrand-600 text-white text-xs font-semibold hover:bg-tealbrand-700 flex items-center justify-center gap-1.5">
+                                <i data-lucide="file-up" class="w-3.5 h-3.5"></i> Upload Excel
+                            </button>
+                            <input type="file" id="rapor-excel-upload" accept=".xlsx,.xls,.csv" class="hidden" onchange="handleRaporExcelUpload(event)">
+                            
+                            <button onclick="unduhTemplateRapor()" class="py-2 px-3 rounded-lg border border-tealbrand-600 text-tealbrand-700 text-xs font-semibold hover:bg-tealbrand-50 flex items-center justify-center gap-1.5">
+                                <i data-lucide="download" class="w-3.5 h-3.5"></i> Unduh Template
+                            </button>
+
+                            <button onclick="isiContohRapor()" class="py-2 px-3 rounded-lg border border-slate-300 text-slate-700 text-xs font-semibold hover:bg-slate-100 flex items-center justify-center gap-1.5">
+                                <i data-lucide="sparkles" class="w-3.5 h-3.5"></i> Isi Contoh Siswa
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ==================== LANGKAH 5: LIHAT HASIL & DOWNLOAD ==================== -->
+            <div id="step-content-5" class="hidden bg-white rounded-xl border border-slate-200/90 p-4 sm:p-5 shadow-sm space-y-5">
+                <div class="space-y-2">
+                    <p class="text-[11px] text-slate-500">Nilai rapor semua mapel per siswa, rata-rata, dan peringkat kelas. Terhitung otomatis dari tab Isi Nilai per Mapel.</p>
+                    <div class="flex items-center gap-2">
+                        <span class="px-2.5 py-0.5 rounded bg-rose-100 text-rose-700 text-[10px] font-bold" id="badge-kktp-merah">Merah muda = di bawah KKTP 75</span>
+                        <span class="px-2.5 py-0.5 rounded bg-slate-100 text-slate-600 text-[10px] font-bold" id="badge-jml-mapel">1 mapel</span>
+                    </div>
+
+                    <!-- Tabel Leger Semua Mapel -->
+                    <div class="overflow-x-auto sheet-scroll border border-slate-300 rounded-lg">
+                        <table class="w-full border-collapse text-xs whitespace-nowrap" id="leger-table">
+                            <!-- Dirender via JS -->
+                        </table>
+                    </div>
+                </div>
+
+                <!-- Daftar Peringkat -->
+                <div>
+                    <h3 class="font-bold text-xs text-slate-800 mb-2">Daftar Peringkat (urut otomatis)</h3>
+                    <div class="space-y-1.5" id="ranking-list">
+                        <!-- Dirender via JS -->
+                    </div>
+                </div>
+
+                <!-- Salin Nilai ke e-Rapor -->
+                <div>
+                    <h3 class="font-bold text-xs text-slate-800">Salin nilai ke e-Rapor</h3>
+                    <p class="text-[11px] text-slate-500 mt-0.5 mb-2">Ketuk mapel untuk menyalin nilai rapornya (satu nilai per baris, urut seperti tabel di atas). Di template e-Rapor, klik sel nilai siswa pertama lalu tempel.</p>
+                    <div class="flex flex-wrap gap-2" id="erapor-copy-buttons">
+                        <!-- Tombol salin per mapel -->
+                    </div>
+                </div>
+
+                <!-- Analisis per Mapel -->
+                <div>
+                    <h3 class="font-bold text-xs text-slate-800 mb-2">Analisis per Mapel</h3>
+                    <div class="overflow-x-auto sheet-scroll border border-slate-200 rounded-lg">
+                        <table class="w-full border-collapse text-xs whitespace-nowrap" id="analisis-mapel-table">
+                            <!-- Dirender via JS -->
+                        </table>
+                    </div>
+                </div>
+
+                <!-- Sebaran Predikat -->
+                <div>
+                    <h3 class="font-bold text-xs text-slate-800 mb-2">Sebaran Predikat (semua mapel)</h3>
+                    <div class="w-full h-3 rounded-full overflow-hidden flex bg-slate-100" id="predikat-bar">
+                        <!-- Bar persentase -->
+                    </div>
+                    <div class="flex items-center justify-between text-[11px] font-bold text-slate-600 mt-1.5" id="predikat-legend">
+                        <!-- Legend A B C D -->
+                    </div>
+                </div>
+
+                <!-- Grafik Rata-rata Asli vs Rapor -->
+                <div>
+                    <h3 class="font-bold text-xs text-slate-800 mb-2">Grafik Rata-rata Asli vs Rapor</h3>
+                    <div class="space-y-2.5" id="grafik-perbandingan">
+                        <!-- Horizontal bars -->
+                    </div>
+                    <div class="flex items-center gap-4 text-[11px] text-slate-500 mt-2">
+                        <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-slate-400 inline-block"></span> Rata asli</span>
+                        <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-tealbrand-600 inline-block"></span> Rata rapor</span>
+                    </div>
+                </div>
+
+                <!-- Perlu Pendampingan -->
+                <div>
+                    <h3 class="font-bold text-xs text-slate-800 mb-2">Perlu Pendampingan (di bawah KKTP)</h3>
+                    <div class="space-y-1.5" id="pendampingan-list">
+                        <!-- List siswa di bawah KKTP -->
+                    </div>
+                </div>
+
+                <!-- Tombol Aksi Bawah Hasil -->
+                <div class="space-y-2 pt-2">
+                    <div class="grid grid-cols-2 gap-2.5">
+                        <button onclick="exportLegerExcel()" class="py-2.5 px-3 rounded-xl border border-tealbrand-600 bg-tealbrand-50/50 hover:bg-tealbrand-50 text-tealbrand-800 font-bold text-xs flex items-center justify-center gap-1.5 transition">
+                            <i data-lucide="file-spreadsheet" class="w-4 h-4"></i> Download Excel (semua mapel)
+                        </button>
+                        <button onclick="copyLegerClipboard()" class="py-2.5 px-3 rounded-xl border border-indigo-300 bg-indigo-50/40 hover:bg-indigo-50 text-indigo-700 font-bold text-xs flex items-center justify-center gap-1.5 transition">
+                            <i data-lucide="copy" class="w-4 h-4"></i> Copy
+                        </button>
+                    </div>
+                    <button onclick="konfirmasiResetData()" class="w-full py-2.5 px-3 rounded-xl border border-rose-200 hover:bg-rose-50 text-rose-600 font-bold text-xs flex items-center justify-center gap-1.5 transition">
+                        <i data-lucide="trash-2" class="w-4 h-4"></i> Hapus semua data
+                    </button>
+                </div>
+            </div>
+
+        </div>
+
+        <!-- ===================================================================== -->
+        <!-- MODE B: KATROL CEPAT (TAMPILAN SEPERTI GAMBAR 7)                      -->
+        <!-- ===================================================================== -->
+        <div id="view-mode-cepat" class="hidden space-y-3.5">
+            <!-- Info Box -->
+            <div class="bg-tealbrand-50 border border-tealbrand-200 rounded-xl p-3 text-xs text-tealbrand-900 leading-relaxed flex items-start gap-2">
+                <i data-lucide="lightbulb" class="w-4 h-4 text-tealbrand-600 shrink-0 mt-0.5"></i>
+                <div>
+                    <strong>Katrol Cepat:</strong> cocok untuk satu nilai saja, misal hasil ulangan atau PTS. Tempel nama dan nilai, pilih cara katrol, klik Katrol. Untuk banyak nilai & mapel pakai <button onclick="switchAppMode('rapor')" class="underline font-bold">Nilai Rapor</button>.
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+                <!-- Kolom Kiri: Pengaturan & Input -->
+                <div class="lg:col-span-6 space-y-3.5">
+                    <!-- Pengaturan Katrol -->
+                    <div class="bg-white rounded-xl border border-slate-200/90 p-4 shadow-sm space-y-3.5">
+                        <div class="flex items-center gap-2 font-bold text-sm text-slate-800">
+                            <i data-lucide="settings" class="w-4 h-4 text-tealbrand-600"></i>
+                            <span>Pengaturan Katrol</span>
+                        </div>
+
+                        <div class="grid grid-cols-2 gap-3">
+                            <div>
+                                <label class="block text-[10px] font-bold uppercase text-slate-500 mb-1">KELAS SD / UMUM</label>
+                                <select id="cepat-kelas" class="w-full px-3 py-2 rounded-lg border border-slate-200 bg-slate-50 text-xs font-medium">
+                                    <option value="">— Pilih Kelas —</option>
+                                    <option value="Kelas 1">Kelas 1</option>
+                                    <option value="Kelas 2">Kelas 2</option>
+                                    <option value="Kelas 3">Kelas 3</option>
+                                    <option value="Kelas 4">Kelas 4</option>
+                                    <option value="Kelas 5" selected>Kelas 5</option>
+                                    <option value="Kelas 6">Kelas 6</option>
+                                    <option value="SMP/SMA">SMP / SMA</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label class="block text-[10px] font-bold uppercase text-slate-500 mb-1">MATA PELAJARAN</label>
+                                <input type="text" id="cepat-mapel" placeholder="Misal: Matematika" class="w-full px-3 py-2 rounded-lg border border-slate-200 bg-slate-50 text-xs font-medium">
+                            </div>
+                            <div>
+                                <label class="block text-[10px] font-bold uppercase text-slate-500 mb-1">KKTP</label>
+                                <input type="number" id="cepat-kktp" value="75" class="w-full px-3 py-2 rounded-lg border border-slate-200 bg-slate-50 text-xs font-bold">
+                            </div>
+                            <div>
+                                <label class="block text-[10px] font-bold uppercase text-slate-500 mb-1">NILAI MAKS KATROL</label>
+                                <input type="number" id="cepat-max" value="100" oninput="updateCepatMaxLabel()" class="w-full px-3 py-2 rounded-lg border border-slate-200 bg-slate-50 text-xs font-bold">
+                            </div>
+                        </div>
+
+                        <!-- Metode Katrol Grid 2x2 -->
+                        <div>
+                            <label class="block text-[10px] font-bold uppercase text-slate-500 mb-1.5">METODE KATROL</label>
+                            <div class="grid grid-cols-2 gap-2.5">
+                                <div onclick="setCepatMetode('tambah')" id="cmetode-tambah" class="p-3 rounded-xl border border-slate-200 cursor-pointer transition">
+                                    <div class="text-tealbrand-600 font-bold text-sm mb-1">+</div>
+                                    <div class="font-bold text-xs text-slate-800">Tambah Poin</div>
+                                    <div class="text-[11px] text-slate-500 leading-tight mt-0.5">Semua nilai ditambah angka tetap</div>
+                                </div>
+
+                                <div onclick="setCepatMetode('kktp')" id="cmetode-kktp" class="p-3 rounded-xl border border-slate-200 cursor-pointer transition">
+                                    <div class="text-tealbrand-600 mb-1"><i data-lucide="target" class="w-4 h-4"></i></div>
+                                    <div class="font-bold text-xs text-slate-800">Naik ke KKTP</div>
+                                    <div class="text-[11px] text-slate-500 leading-tight mt-0.5">Bawah KKTP dinaikkan pas KKTP</div>
+                                </div>
+
+                                <div onclick="setCepatMetode('akar')" id="cmetode-akar" class="p-3 rounded-xl border-2 border-tealbrand-600 bg-tealbrand-50/70 cursor-pointer transition">
+                                    <div class="text-tealbrand-700 font-bold text-sm mb-1">√</div>
+                                    <div class="font-bold text-xs text-tealbrand-900">Rumus Akar</div>
+                                    <div class="text-[11px] text-tealbrand-800/80 leading-tight mt-0.5">√nilai × 10 (rumus klasik)</div>
+                                </div>
+
+                                <div onclick="setCepatMetode('proporsional')" id="cmetode-proporsional" class="p-3 rounded-xl border border-slate-200 cursor-pointer transition">
+                                    <div class="text-tealbrand-600 mb-1"><i data-lucide="bar-chart" class="w-4 h-4"></i></div>
+                                    <div class="font-bold text-xs text-slate-800">Skala Proporsional</div>
+                                    <div class="text-[11px] text-slate-500 leading-tight mt-0.5">Nilai tertinggi jadi 100</div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Penjelasan Metode Aktif -->
+                        <div id="cepat-desc-box" class="p-3 rounded-xl bg-tealbrand-50/80 border border-tealbrand-200 text-xs text-tealbrand-900 leading-relaxed">
+                            Rumus: √nilai × 10. Contoh: nilai 64 → √64 × 10 = <strong>80</strong>. Nilai rendah naik lebih banyak secara proporsional.
+                        </div>
+
+                        <!-- Input Tambah Poin (muncul jika metode tambah dipilih) -->
+                        <div id="cepat-tambah-input-box" class="hidden p-3 rounded-xl bg-slate-50 border border-slate-200">
+                            <label class="block text-xs font-bold text-slate-700 mb-1">Berapa poin ditambahkan?</label>
+                            <input type="number" id="cepat-poin-tambah" value="10" class="w-28 px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-bold">
+                        </div>
+
+                        <!-- Batas Atas Nilai Katrol -->
+                        <div class="p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900">
+                            <div class="font-bold flex items-center gap-1.5 text-amber-800">
+                                <i data-lucide="lock" class="w-3.5 h-3.5"></i> Batas Atas Nilai Katrol
+                            </div>
+                            <p class="text-[11px] mt-0.5">Nilai katrol tidak akan melebihi <strong id="label-cepat-max">100</strong>. Atur di kolom "Nilai Maks Katrol" di atas.</p>
+                        </div>
+                    </div>
+
+                    <!-- Data Nilai Siswa -->
+                    <div class="bg-white rounded-xl border border-slate-200/90 p-4 shadow-sm space-y-3">
+                        <div class="flex items-center gap-2 font-bold text-sm text-slate-800">
+                            <i data-lucide="folder-open" class="w-4 h-4 text-tealbrand-600"></i>
+                            <span>Data Nilai Siswa</span>
+                        </div>
+
+                        <div>
+                            <label class="block text-[10px] font-bold uppercase text-slate-500 mb-1.5">UPLOAD FILE EXCEL / CSV</label>
+                            <div onclick="document.getElementById('cepat-file-upload').click()" class="border-2 border-dashed border-slate-300 hover:border-tealbrand-500 rounded-xl p-4 text-center cursor-pointer transition bg-slate-50/50">
+                                <input type="file" id="cepat-file-upload" accept=".xlsx,.xls,.csv" class="hidden" onchange="handleCepatUpload(event)">
+                                <i data-lucide="upload" class="w-6 h-6 mx-auto text-tealbrand-600 mb-1"></i>
+                                <div class="text-xs font-bold text-slate-700">Klik atau seret file ke sini</div>
+                                <div class="text-[11px] text-slate-400">Excel (.xlsx/.xls) atau CSV</div>
+                                <div class="text-[10px] text-slate-400">Cukup ada kolom Nama dan Nilai (kolom No boleh ada)</div>
+                            </div>
+                        </div>
+
+                        <button onclick="unduhTemplateCepat()" class="w-full py-2.5 rounded-xl border border-tealbrand-600 text-tealbrand-700 hover:bg-tealbrand-50 text-xs font-bold flex items-center justify-center gap-1.5 transition">
+                            <i data-lucide="download" class="w-4 h-4"></i> Unduh Template Excel
+                        </button>
+
+                        <div class="text-center text-[11px] text-slate-400">atau input manual</div>
+
+                        <div>
+                            <label class="block text-[10px] font-bold uppercase text-slate-500 mb-1">KETIK / PASTE NILAI SISWA</label>
+                            <textarea id="cepat-textarea" rows="5" placeholder="Format: Nama, Nilai&#10;Budi Santoso, 70&#10;Siti Rahma, 85&#10;Andi Putra, 60" class="w-full p-3 rounded-xl border border-slate-200 bg-slate-50/60 text-xs font-mono focus:outline-none focus:border-tealbrand-600 focus:bg-white"></textarea>
+                            <p class="text-[11px] text-slate-400 mt-1">Satu baris = satu siswa. Pisah koma atau tab. Bisa paste langsung dari Excel.</p>
+                        </div>
+
+                        <div class="grid grid-cols-2 gap-2.5">
+                            <button onclick="isiContohCepat()" class="py-2 rounded-lg border border-slate-200 hover:bg-slate-50 text-xs font-bold text-slate-700 flex items-center justify-center gap-1.5">
+                                <i data-lucide="clipboard-list" class="w-3.5 h-3.5"></i> Isi Contoh
+                            </button>
+                            <button onclick="hapusContohCepat()" class="py-2 rounded-lg border border-rose-200 hover:bg-rose-50 text-xs font-bold text-rose-600 flex items-center justify-center gap-1.5">
+                                <i data-lucide="trash-2" class="w-3.5 h-3.5"></i> Hapus Semua
+                            </button>
+                        </div>
+                    </div>
+
+                    <button onclick="eksekusiKatrolCepat()" class="w-full py-3.5 rounded-xl bg-tealbrand-700 hover:bg-tealbrand-800 text-white font-bold text-sm shadow-md flex items-center justify-center gap-2 transition">
+                        <i data-lucide="trending-up" class="w-4 h-4"></i> Katrol Nilai Sekarang
+                    </button>
+                </div>
+
+                <!-- Kolom Kanan: Hasil Katrol Nilai -->
+                <div class="lg:col-span-6">
+                    <div class="bg-white rounded-xl border border-slate-200/90 p-4 sm:p-5 shadow-sm min-h-[340px] flex flex-col">
+                        <div class="flex items-center justify-between mb-3">
+                            <div class="flex items-center gap-2 font-bold text-sm text-slate-800">
+                                <i data-lucide="bar-chart-2" class="w-4 h-4 text-tealbrand-600"></i>
+                                <span>Hasil Katrol Nilai</span>
+                            </div>
+                            <div id="cepat-export-btns" class="hidden flex items-center gap-1.5">
+                                <button onclick="salinHasilCepat()" class="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-bold">Salin</button>
+                                <button onclick="exportExcelCepat()" class="px-2.5 py-1.5 rounded-lg bg-tealbrand-600 hover:bg-tealbrand-700 text-white text-[11px] font-bold">Excel</button>
+                            </div>
+                        </div>
+
+                        <!-- Empty State -->
+                        <div id="cepat-empty-state" class="flex-1 flex flex-col items-center justify-center text-center py-12 text-slate-400">
+                            <i data-lucide="bar-chart-2" class="w-10 h-10 text-slate-300 mb-2"></i>
+                            <p class="text-xs">Isi data nilai siswa, lalu klik<br><strong class="text-slate-600">Katrol Nilai Sekarang</strong></p>
+                        </div>
+
+                        <!-- Hasil Table -->
+                        <div id="cepat-result-container" class="hidden space-y-3">
+                            <div class="grid grid-cols-3 gap-2 text-center">
+                                <div class="p-2 rounded-lg bg-slate-50 border border-slate-200">
+                                    <div class="text-xs font-extrabold text-slate-800" id="cstat-avg">0 → 0</div>
+                                    <div class="text-[10px] text-slate-400 font-bold">RATA-RATA</div>
+                                </div>
+                                <div class="p-2 rounded-lg bg-amber-50 border border-amber-200">
+                                    <div class="text-xs font-extrabold text-amber-700" id="cstat-before">0%</div>
+                                    <div class="text-[10px] text-amber-600 font-bold">TUNTAS AWAL</div>
+                                </div>
+                                <div class="p-2 rounded-lg bg-emerald-50 border border-emerald-200">
+                                    <div class="text-xs font-extrabold text-emerald-700" id="cstat-after">0%</div>
+                                    <div class="text-[10px] text-emerald-600 font-bold">TUNTAS AKHIR</div>
+                                </div>
+                            </div>
+
+                            <div class="overflow-x-auto border border-slate-200 rounded-lg">
+                                <table class="w-full text-xs text-left border-collapse">
+                                    <thead>
+                                        <tr class="bg-tealbrand-800 text-white text-[11px]">
+                                            <th class="py-2 px-2.5 text-center">No</th>
+                                            <th class="py-2 px-2.5">Nama Siswa</th>
+                                            <th class="py-2 px-2.5 text-center">Asli</th>
+                                            <th class="py-2 px-2.5 text-center">+Δ</th>
+                                            <th class="py-2 px-2.5 text-center">Katrol</th>
+                                            <th class="py-2 px-2.5 text-center">Ket</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="cepat-result-body" class="divide-y divide-slate-100">
+                                        <!-- Rows -->
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- ===================================================================== -->
+        <!-- KARTU SIMPAN CADANGAN (SELALU MUNCUL DI BAWAH SEPERTI REFERENSI)      -->
+        <!-- ===================================================================== -->
+        <div class="bg-white rounded-xl border border-slate-200/90 p-4 shadow-sm space-y-2.5">
+            <div class="flex items-center gap-1.5 text-xs font-bold text-emerald-700">
+                <i data-lucide="check" class="w-4 h-4"></i>
+                <span id="autosave-timestamp">Tersimpan otomatis di sesi ini</span>
+            </div>
+            <p class="text-[11px] text-slate-500 leading-relaxed">
+                Cadangan menyimpan <strong>semua kelas & mapel</strong> sekaligus ke dalam file JSON agar aman jika browser ditutup atau ingin dilanjutkan di perangkat lain.
+            </p>
+            <div id="backup-warning-box" class="px-3 py-2 rounded-lg bg-amber-50 border border-amber-200 text-[11px] text-amber-800 font-medium flex items-center gap-1.5">
+                <i data-lucide="alert-triangle" class="w-3.5 h-3.5 text-amber-600 shrink-0"></i>
+                <span>Belum pernah simpan cadangan. Simpan sekarang supaya nilai aman kalau perangkat bermasalah.</span>
+            </div>
+            <div class="grid grid-cols-2 gap-2.5 pt-0.5">
+                <button onclick="simpanCadanganJSON()" class="py-2.5 px-3 rounded-lg border border-slate-200 hover:bg-slate-50 text-xs font-bold text-slate-700 flex items-center justify-center gap-1.5 transition">
+                    <i data-lucide="download" class="w-3.5 h-3.5"></i> Simpan cadangan semua kelas
+                </button>
+                <button onclick="document.getElementById('upload-cadangan-json').click()" class="py-2.5 px-3 rounded-lg border border-slate-200 hover:bg-slate-50 text-xs font-bold text-slate-700 flex items-center justify-center gap-1.5 transition">
+                    <i data-lucide="upload" class="w-3.5 h-3.5"></i> Buka cadangan
+                </button>
+                <input type="file" id="upload-cadangan-json" accept=".json" class="hidden" onchange="bukaCadanganJSON(event)">
+            </div>
+        </div>
+
+    </main>
+
+    <!-- Floating Bottom Wizard Navigation Bar (Khusus Mode Rapor) -->
+    <div id="wizard-bottom-bar" class="fixed bottom-8 left-0 right-0 z-30 px-3 pointer-events-none">
+        <div class="max-w-3xl mx-auto bg-white/95 backdrop-blur-md border border-slate-200 rounded-2xl p-2 shadow-lg pointer-events-auto flex items-center justify-between gap-3">
+            <button id="btn-prev-step" onclick="prevStep()" class="hidden px-4 py-2.5 rounded-xl border border-slate-200 hover:bg-slate-50 text-xs font-bold text-slate-700 flex items-center gap-1.5 transition">
+                <i data-lucide="arrow-left" class="w-3.5 h-3.5"></i> Kembali
+            </button>
+            <div id="spacer-prev" class="flex-1"></div>
+            <button id="btn-next-step" onclick="nextStep()" class="px-6 py-2.5 rounded-xl bg-tealbrand-600 hover:bg-tealbrand-700 text-white text-xs font-bold shadow-sm flex items-center justify-center gap-1.5 transition min-w-[160px]">
+                <span id="btn-next-label">Lanjut: Bobot</span>
+                <i data-lucide="arrow-right" class="w-3.5 h-3.5" id="btn-next-icon"></i>
+            </button>
+        </div>
+    </div>
+
+    <!-- Bottom Running Info Ticker (Seperti Bar Kuning di Gambar Referensi) -->
+    <div class="fixed bottom-0 left-0 right-0 z-40 bg-amber-400 text-slate-900 h-7 flex items-center overflow-hidden border-t border-amber-500 text-[11px] font-semibold">
+        <div class="bg-slate-900 text-white px-2.5 h-full flex items-center font-extrabold text-[10px] tracking-wider z-10 shrink-0">
+            INFO
+        </div>
+        <div class="overflow-hidden flex-1">
+            <div class="animate-marquee gap-8 pl-4">
+                <span>💡 Gunakan tombol <strong>Salin nilai ke e-Rapor</strong> di Langkah 5 untuk menempel nilai satu kolom langsung ke aplikasi e-Rapor!</span>
+                <span>📊 Anda bisa menambahkan banyak mata pelajaran sekaligus di Langkah 4 dan mengunduh Leger lengkap dalam 1 file Excel.</span>
+                <span>🛡️ Simpan cadangan data secara berkala agar pekerjaan Anda aman dan bisa dibuka kapan saja.</span>
+                <span>💡 Gunakan tombol <strong>Salin nilai ke e-Rapor</strong> di Langkah 5 untuk menempel nilai satu kolom langsung ke aplikasi e-Rapor!</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== MODALS ==================== -->
+    <!-- Modal Pilih / Tambah Kelas -->
+    <div id="modal-kelas" class="fixed inset-0 z-50 hidden bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl max-w-sm w-full p-5 shadow-xl space-y-4">
+            <div class="flex items-center justify-between">
+                <h3 class="font-bold text-sm text-slate-800">Pilih atau Ganti Kelas</h3>
+                <button onclick="closeModal('modal-kelas')" class="text-slate-400 hover:text-slate-600"><i data-lucide="x" class="w-4 h-4"></i></button>
+            </div>
+            <div class="grid grid-cols-3 gap-2">
+                <button onclick="pilihKelasCepat('1')" class="py-2 rounded-lg border border-slate-200 hover:border-tealbrand-600 text-xs font-bold">Kelas 1</button>
+                <button onclick="pilihKelasCepat('2')" class="py-2 rounded-lg border border-slate-200 hover:border-tealbrand-600 text-xs font-bold">Kelas 2</button>
+                <button onclick="pilihKelasCepat('3')" class="py-2 rounded-lg border border-slate-200 hover:border-tealbrand-600 text-xs font-bold">Kelas 3</button>
+                <button onclick="pilihKelasCepat('4')" class="py-2 rounded-lg border border-slate-200 hover:border-tealbrand-600 text-xs font-bold">Kelas 4</button>
+                <button onclick="pilihKelasCepat('5')" class="py-2 rounded-lg border border-slate-200 hover:border-tealbrand-600 text-xs font-bold">Kelas 5</button>
+                <button onclick="pilihKelasCepat('6')" class="py-2 rounded-lg border border-slate-200 hover:border-tealbrand-600 text-xs font-bold">Kelas 6</button>
+            </div>
+            <div>
+                <label class="block text-[10px] font-bold uppercase text-slate-500 mb-1">Atau ketik nama kelas lain:</label>
+                <div class="flex gap-2">
+                    <input type="text" id="modal-input-kelas" placeholder="Misal: VII-A" class="flex-1 px-3 py-2 rounded-lg border border-slate-200 text-xs font-semibold">
+                    <button onclick="pilihKelasCepat(document.getElementById('modal-input-kelas').value)" class="px-4 py-2 rounded-lg bg-tealbrand-600 text-white text-xs font-bold">Pakai</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal Tambah / Atur Mapel -->
+    <div id="modal-atur-mapel" class="fixed inset-0 z-50 hidden bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl max-w-sm w-full p-5 shadow-xl space-y-4">
+            <div class="flex items-center justify-between">
+                <h3 class="font-bold text-sm text-slate-800">Kelola Mata Pelajaran</h3>
+                <button onclick="closeModal('modal-atur-mapel')" class="text-slate-400 hover:text-slate-600"><i data-lucide="x" class="w-4 h-4"></i></button>
+            </div>
+            <div>
+                <label class="block text-[10px] font-bold uppercase text-slate-500 mb-1">Tambah Mapel Baru</label>
+                <div class="flex gap-2">
+                    <input type="text" id="input-mapel-baru" placeholder="Misal: Matematika" class="flex-1 px-3 py-2 rounded-lg border border-slate-200 text-xs font-semibold">
+                    <button onclick="tambahMapelBaru()" class="px-4 py-2 rounded-lg bg-tealbrand-600 text-white text-xs font-bold">Tambah</button>
+                </div>
+            </div>
+            <div class="space-y-1.5 max-h-48 overflow-y-auto" id="list-kelola-mapel">
+                <!-- Daftar mapel untuk dihapus/ganti nama -->
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal Petunjuk -->
+    <div id="modal-petunjuk" class="fixed inset-0 z-50 hidden bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl max-w-md w-full p-5 shadow-xl space-y-3">
+            <div class="flex items-center justify-between">
+                <h3 class="font-bold text-sm text-slate-800">Panduan Singkat Katrol Nilai</h3>
+                <button onclick="closeModal('modal-petunjuk')" class="text-slate-400 hover:text-slate-600"><i data-lucide="x" class="w-4 h-4"></i></button>
+            </div>
+            <div class="text-xs text-slate-600 space-y-2 leading-relaxed">
+                <p><strong>1. Mode Nilai Rapor (5 Langkah):</strong> Cocok untuk mengolah nilai akhir rapor dengan bobot (Sumatif Harian, ASTS, ASAS, Kehadiran, Sikap, Keaktifan) dan banyak mata pelajaran.</p>
+                <p><strong>2. Mode Katrol Cepat:</strong> Cocok untuk mengkatrol 1 daftar nilai ulangan harian atau PTS dengan cepat menggunakan 4 rumus katrol.</p>
+                <p><strong>3. Navigasi Tabel:</strong> Pada tabel nilai berwarna kuning, tekan <strong>Enter</strong> untuk turun ke baris siswa berikutnya secara otomatis seperti di Excel.</p>
+            </div>
+            <button onclick="closeModal('modal-petunjuk')" class="w-full py-2.5 rounded-xl bg-tealbrand-600 text-white text-xs font-bold">Tutup Panduan</button>
+        </div>
+    </div>
+
+    <!-- Modal Konfirmasi Reset -->
+    <div id="modal-confirm-reset" class="fixed inset-0 z-50 hidden bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl max-w-sm w-full p-5 shadow-xl space-y-4">
+            <h3 class="font-bold text-sm text-rose-600 flex items-center gap-2">
+                <i data-lucide="alert-triangle" class="w-4 h-4"></i> Hapus Semua Data?
+            </h3>
+            <p class="text-xs text-slate-600">Semua nama murid dan nilai pada semua mata pelajaran akan dikosongkan. Pastikan Anda sudah mengunduh Excel atau menyimpan cadangan.</p>
+            <div class="grid grid-cols-2 gap-2">
+                <button onclick="closeModal('modal-confirm-reset')" class="py-2 rounded-lg border border-slate-200 text-xs font-bold text-slate-700">Batal</button>
+                <button onclick="eksekusiResetData()" class="py-2 rounded-lg bg-rose-600 text-white text-xs font-bold">Ya, Hapus Semua</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Toast Notification -->
+    <div id="toast" class="fixed top-14 right-4 z-50 transform -translate-y-4 opacity-0 pointer-events-none transition-all duration-300">
+        <div class="bg-slate-900 text-white px-3.5 py-2.5 rounded-xl shadow-lg text-xs font-semibold flex items-center gap-2">
+            <i data-lucide="check-circle-2" class="w-4 h-4 text-tealbrand-400"></i>
+            <span id="toast-text">Tersimpan</span>
+        </div>
+    </div>
+
+    <script>
+        // =====================================================================
+        // INISIALISASI STATE APLIKASI (DISESUAIKAN DENGAN REFERENSI GAMBAR)
+        // =====================================================================
+        const appState = {
+            appMode: 'rapor', // 'rapor' atau 'cepat'
+            currentStep: 1,
+            kelas: '5',
+            semester: 'Ganjil 2026/2027',
+            kktp: 75,
+            predikat: { a: 90, b: 80, c: 70 },
+            bobot: [
+                { id: 'harian', label: 'SUMATIF HARIAN', aktif: true, persen: 40 },
+                { id: 'asts', label: 'ASTS', aktif: true, persen: 20 },
+                { id: 'asas', label: 'ASAS', aktif: true, persen: 20 },
+                { id: 'formatif', label: 'FORMATIF', aktif: false, persen: 0 },
+                { id: 'kehadiran', label: 'KEHADIRAN', aktif: true, persen: 5 },
+                { id: 'sikap', label: 'SIKAP', aktif: true, persen: 5 },
+                { id: 'keaktifan', label: 'KEAKTIFAN', aktif: true, persen: 10 }
+            ],
+            abaikanKosong: true,
+            katrolConfig: {
+                target: 'ujian', // 'none', 'ujian', 'rapor'
+                metode: 'minmax', // 'minmax', 'tambah', 'kktp', 'akar'
+                minVal: 75,
+                maxVal: 95,
+                poinTambah: 5,
+                tidakTurun: true
+            },
+            advConfig: {
+                potongAlpa: 5,
+                pembulatan: 'round'
+            },
+            activeMapelIdx: 0,
+            mapels: [
+                {
+                    id: 'm1',
+                    nama: 'Bahasa Indonesia',
+                    singkatan: 'B.Ind',
+                    rows: createInitialRows()
+                }
+            ],
+            cepatMode: {
+                metode: 'akar',
+                hasil: []
+            }
+        };
+
+        function createInitialRows() {
+            const rows = [];
+            // Baris 1 terisi contoh persis seperti gambar 4 & 5 ("Adi")
+            rows.push({
+                nama: 'Adi',
+                nh: [42, 45, 60, 55, 45, 40],
+                asts: 61,
+                asas: 60,
+                s: 2,
+                i: 0,
+                a: 0,
+                sikap: 'B',
+                aktif: 4
+            });
+            for (let k = 1; k < 10; k++) {
+                rows.push({
+                    nama: '',
+                    nh: ['', '', '', '', '', ''],
+                    asts: '',
+                    asas: '',
+                    s: '',
+                    i: '',
+                    a: '',
+                    sikap: '',
+                    aktif: ''
+                });
+            }
+            return rows;
+        }
+
+        // =====================================================================
+        // UTILITAS UI & NOTIFIKASI
+        // =====================================================================
+        function showToast(msg) {
+            const toast = document.getElementById('toast');
+            document.getElementById('toast-text').textContent = msg;
+            toast.classList.remove('-translate-y-4', 'opacity-0');
+            setTimeout(() => {
+                toast.classList.add('-translate-y-4', 'opacity-0');
+            }, 2500);
+        }
+
+        function openModal(id) {
+            if (id === 'modal-atur-mapel') renderKelolaMapelList();
+            document.getElementById(id).classList.remove('hidden');
+        }
+        function closeModal(id) { document.getElementById(id).classList.add('hidden'); }
+
+        function toggleAccordion(id) {
+            document.getElementById(id).classList.toggle('hidden');
+        }
+
+        function updateAutoSaveTime() {
+            const now = new Date();
+            const hh = String(now.getHours()).padStart(2, '0');
+            const mm = String(now.getMinutes()).padStart(2, '0');
+            document.getElementById('autosave-timestamp').textContent = `Tersimpan otomatis di sesi ini, ${hh}.${mm}`;
+        }
+
+        // =====================================================================
+        // SWITCHER MODE: NILAI RAPOR VS KATROL CEPAT
+        // =====================================================================
+        function switchAppMode(mode) {
+            appState.appMode = mode;
+            const tabRapor = document.getElementById('tab-mode-rapor');
+            const tabCepat = document.getElementById('tab-mode-cepat');
+            const viewRapor = document.getElementById('view-mode-rapor');
+            const viewCepat = document.getElementById('view-mode-cepat');
+            const bottomBar = document.getElementById('wizard-bottom-bar');
+
+            if (mode === 'rapor') {
+                tabRapor.className = 'text-left p-3 sm:p-3.5 rounded-xl border-2 border-tealbrand-600 bg-tealbrand-50/90 shadow-sm transition flex items-start gap-2.5';
+                tabCepat.className = 'text-left p-3 sm:p-3.5 rounded-xl border border-slate-200 bg-white hover:border-tealbrand-300 shadow-sm transition flex items-start gap-2.5';
+                document.getElementById('icon-mode-cepat').className = 'mt-0.5 text-slate-500 shrink-0';
+                document.getElementById('title-mode-cepat').className = 'font-bold text-xs sm:text-sm text-slate-800 truncate';
+
+                viewRapor.classList.remove('hidden');
+                viewCepat.classList.add('hidden');
+                bottomBar.classList.remove('hidden');
+            } else {
+                tabCepat.className = 'text-left p-3 sm:p-3.5 rounded-xl border-2 border-tealbrand-600 bg-tealbrand-50/90 shadow-sm transition flex items-start gap-2.5';
+                tabRapor.className = 'text-left p-3 sm:p-3.5 rounded-xl border border-slate-200 bg-white hover:border-tealbrand-300 shadow-sm transition flex items-start gap-2.5';
+                document.getElementById('icon-mode-cepat').className = 'mt-0.5 text-tealbrand-700 shrink-0';
+                document.getElementById('title-mode-cepat').className = 'font-bold text-xs sm:text-sm text-tealbrand-900 truncate';
+
+                viewCepat.classList.remove('hidden');
+                viewRapor.classList.add('hidden');
+                bottomBar.classList.add('hidden');
+            }
+            lucide.createIcons();
+        }
+
+        // =====================================================================
+        // WIZARD NAVIGATION (LANGKAH 1 - 5)
+        // =====================================================================
+        const stepMeta = {
+            1: {
+                badge: 'LANGKAH 1 DARI 5',
+                title: 'Isi data kelas',
+                desc: 'Tulis kelas dan semester. KKTP dan batas predikat sudah terisi umum, ubah kalau sekolah memakai angka lain.',
+                nextLabel: 'Lanjut: Bobot'
+            },
+            2: {
+                badge: 'LANGKAH 2 DARI 5',
+                title: 'Atur bobot nilai',
+                desc: 'Centang nilai apa saja yang dipakai dan berapa persen. Kalau bingung, biarkan saja, sudah diisi yang umum dipakai.',
+                nextLabel: 'Lanjut: Katrol'
+            },
+            3: {
+                badge: 'LANGKAH 3 DARI 5',
+                title: 'Mau dikatrol?',
+                desc: 'Pilih A kalau tidak mau dikatrol. Pilih C kalau nilai rapor mau dinaikkan. Bisa diubah kapan saja, nilai asli tetap aman.',
+                nextLabel: 'Lanjut: Isi Nilai'
+            },
+            4: {
+                badge: 'LANGKAH 4 DARI 5',
+                title: 'Isi nilai siswa',
+                desc: 'Pilih mapel di atas tabel, lalu ketik nama dan nilai seperti di Excel. Kotak kuning diisi, kotak abu-abu terhitung sendiri.',
+                nextLabel: 'Lanjut: Lihat Hasil'
+            },
+            5: {
+                badge: 'LANGKAH 5 DARI 5',
+                title: 'Lihat hasil & download',
+                desc: 'Leger semua mapel, peringkat, dan murid yang perlu pendampingan. Tekan Download Excel untuk menyimpan.',
+                nextLabel: 'Download Excel'
+            }
+        };
+
+        function goToStep(step) {
+            appState.currentStep = step;
+
+            // Tampilkan/sembunyikan konten step
+            for (let i = 1; i <= 5; i++) {
+                document.getElementById(`step-content-${i}`).classList.toggle('hidden', i !== step);
+                
+                const circle = document.getElementById(`step-circle-${i}`);
+                const label = document.getElementById(`step-label-${i}`);
+
+                if (i === step) {
+                    circle.className = 'w-7 h-7 rounded-full bg-tealbrand-600 text-white text-xs font-bold flex items-center justify-center shadow-sm ring-4 ring-tealbrand-100 transition';
+                    circle.textContent = i;
+                    label.className = 'text-[11px] font-extrabold text-slate-900';
+                } else if (i < 5) {
+                    circle.className = 'w-7 h-7 rounded-full bg-emerald-500 text-white text-xs font-bold flex items-center justify-center shadow-sm transition';
+                    circle.textContent = '✓';
+                    label.className = 'text-[11px] font-medium text-slate-500';
+                } else {
+                    circle.className = 'w-7 h-7 rounded-full bg-white border border-slate-300 text-slate-500 text-xs font-bold flex items-center justify-center transition';
+                    circle.textContent = '5';
+                    label.className = 'text-[11px] font-medium text-slate-500';
+                }
+            }
+
+            // Update Banner Header Step
+            document.getElementById('step-badge').textContent = stepMeta[step].badge;
+            document.getElementById('step-title').textContent = stepMeta[step].title;
+            document.getElementById('step-desc').textContent = stepMeta[step].desc;
+
+            // Update Bottom Bar Buttons
+            const btnPrev = document.getElementById('btn-prev-step');
+            const spacer = document.getElementById('spacer-prev');
+            const btnNextLabel = document.getElementById('btn-next-label');
+            const btnNextIcon = document.getElementById('btn-next-icon');
+
+            if (step === 1) {
+                btnPrev.classList.add('hidden');
+                spacer.classList.remove('hidden');
+            } else {
+                btnPrev.classList.remove('hidden');
+                spacer.classList.add('hidden');
+            }
+
+            btnNextLabel.textContent = stepMeta[step].nextLabel;
+            btnNextIcon.setAttribute('data-lucide', step === 5 ? 'file-spreadsheet' : 'arrow-right');
+            lucide.createIcons();
+
+            if (step === 4) renderSpreadsheet();
+            if (step === 5) renderHasilStep5();
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+
+        function nextStep() {
+            if (appState.currentStep < 5) {
+                goToStep(appState.currentStep + 1);
+            } else {
+                exportLegerExcel();
+            }
+        }
+
+        function prevStep() {
+            if (appState.currentStep > 1) {
+                goToStep(appState.currentStep - 1);
+            }
+        }
+
+        // =====================================================================
+        // LANGKAH 1 & 2: IDENTITAS & BOBOT NILAI
+        // =====================================================================
+        function syncIdentitas() {
+            const kls = document.getElementById('rapor-kelas').value.trim() || '5';
+            appState.kelas = kls;
+            appState.semester = document.getElementById('rapor-semester').value;
+            document.getElementById('display-kelas-aktif').textContent = isNaN(kls) ? kls : `Kelas ${kls}`;
+            updateAutoSaveTime();
+        }
+
+        function pilihKelasCepat(val) {
+            if (!val) return;
+            document.getElementById('rapor-kelas').value = val;
+            syncIdentitas();
+            closeModal('modal-kelas');
+            showToast(`Kelas diubah ke ${isNaN(val) ? val : 'Kelas ' + val}`);
+        }
+
+        function renderBobotList() {
+            const container = document.getElementById('bobot-list');
+            container.innerHTML = appState.bobot.map((b, idx) => `
+                <div class="py-2.5 flex items-center justify-between gap-3">
+                    <label class="flex items-center gap-2.5 cursor-pointer flex-1">
+                        <input type="checkbox" ${b.aktif ? 'checked' : ''} onchange="toggleBobotItem(${idx})" class="w-4 h-4 rounded accent-tealbrand-600">
+                        <span class="text-xs font-bold ${b.aktif ? 'text-slate-800' : 'text-slate-400'}">${b.label}</span>
+                    </label>
+                    <input type="number" value="${b.persen}" ${b.aktif ? '' : 'disabled'} onchange="ubahPersenBobot(${idx}, this.value)" class="w-20 px-2.5 py-1.5 rounded-lg border border-slate-200 text-right text-xs font-bold ${b.aktif ? 'bg-white text-slate-800' : 'bg-slate-50 text-slate-300'}">
+                </div>
+            `).join('');
+            cekTotalBobot();
+        }
+
+        function toggleBobotItem(idx) {
+            appState.bobot[idx].aktif = !appState.bobot[idx].aktif;
+            if (!appState.bobot[idx].aktif) appState.bobot[idx].persen = 0;
+            renderBobotList();
+            recalculateAll();
+        }
+
+        function ubahPersenBobot(idx, val) {
+            appState.bobot[idx].persen = Math.max(0, parseFloat(val) || 0);
+            cekTotalBobot();
+            recalculateAll();
+        }
+
+        function cekTotalBobot() {
+            const total = appState.bobot.reduce((sum, b) => sum + (b.aktif ? b.persen : 0), 0);
+            const box = document.getElementById('bobot-status-box');
+            if (Math.round(total) === 100) {
+                box.className = 'px-3.5 py-2.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-bold';
+                box.textContent = 'Total bobot 100%. Pas.';
+            } else {
+                box.className = 'px-3.5 py-2.5 rounded-lg bg-amber-50 border border-amber-200 text-amber-800 text-xs font-bold';
+                box.textContent = `Total bobot saat ini ${total}%. Sebaiknya 100%.`;
+            }
+        }
+
+        function bulatkanBobot100() {
+            const aktifItems = appState.bobot.filter(b => b.aktif);
+            if (!aktifItems.length) return;
+            const total = aktifItems.reduce((s, b) => s + b.persen, 0);
+            if (total === 0) {
+                const rata = Math.floor(100 / aktifItems.length);
+                aktifItems.forEach((b, i) => b.persen = i === 0 ? 100 - rata * (aktifItems.length - 1) : rata);
+            } else {
+                let sisa = 100;
+                aktifItems.forEach((b, i) => {
+                    if (i === aktifItems.length - 1) {
+                        b.persen = Math.max(0, sisa);
+                    } else {
+                        const prop = Math.round((b.persen / total) * 100);
+                        b.persen = prop;
+                        sisa -= prop;
+                    }
+                });
+            }
+            renderBobotList();
+            recalculateAll();
+            showToast('Total bobot dibulatkan menjadi 100%');
+        }
+
+        // =====================================================================
+        // LANGKAH 3: PENGATURAN KATROL RAPOR
+        // =====================================================================
+        function setRaporTarget(target) {
+            appState.katrolConfig.target = target;
+            ['none', 'ujian', 'rapor'].forEach(t => {
+                const el = document.getElementById(`target-opt-${t}`);
+                if (t === target) {
+                    el.className = 'p-3 rounded-xl border-2 border-tealbrand-600 bg-tealbrand-50/60 cursor-pointer transition';
+                } else {
+                    el.className = 'p-3 rounded-xl border border-slate-200 cursor-pointer transition';
+                }
+            });
+            document.getElementById('box-cara-menaikkan').classList.toggle('hidden', target === 'none');
+            recalculateAll();
+        }
+
+        function setRaporMetode(metode) {
+            appState.katrolConfig.metode = metode;
+            ['minmax', 'tambah', 'kktp', 'akar'].forEach(m => {
+                const el = document.getElementById(`rmetode-${m}`);
+                if (m === metode) {
+                    el.className = 'p-3 rounded-xl border-2 border-tealbrand-600 bg-tealbrand-50 cursor-pointer transition flex items-start gap-2.5';
+                } else {
+                    el.className = 'p-3 rounded-xl border border-slate-200 bg-white cursor-pointer transition flex items-start gap-2.5';
+                }
+            });
+            document.getElementById('param-minmax').classList.toggle('hidden', metode !== 'minmax');
+            document.getElementById('param-tambah').classList.toggle('hidden', metode !== 'tambah');
+            recalculateAll();
+        }
+
+        // =====================================================================
+        // ENGINE PERHITUNGAN NILAI RAPOR & KATROL
+        // =====================================================================
+        function applyKatrolFormula(nilai, minKelas, maxKelas, kktp) {
+            const cfg = appState.katrolConfig;
+            let hasil = nilai;
+
+            if (cfg.metode === 'minmax') {
+                if (maxKelas > minKelas) {
+                    hasil = cfg.minVal + ((nilai - minKelas) / (maxKelas - minKelas)) * (cfg.maxVal - cfg.minVal);
+                } else {
+                    hasil = Math.max(nilai, cfg.minVal);
+                }
+            } else if (cfg.metode === 'tambah') {
+                hasil = nilai + cfg.poinTambah;
+            } else if (cfg.metode === 'kktp') {
+                hasil = nilai < kktp ? kktp : nilai;
+            } else if (cfg.metode === 'akar') {
+                hasil = Math.sqrt(Math.max(0, nilai)) * 10;
+            }
+
+            if (cfg.tidakTurun) {
+                hasil = Math.max(nilai, hasil);
+            }
+            return Math.min(100, Math.max(0, hasil));
+        }
+
+        function hitungHasilMapel(mapelObj) {
+            const kktp = parseFloat(document.getElementById('rapor-kktp').value) || 75;
+            const predA = parseFloat(document.getElementById('rapor-pred-a').value) || 90;
+            const predB = parseFloat(document.getElementById('rapor-pred-b').value) || 80;
+            const predC = parseFloat(document.getElementById('rapor-pred-c').value) || 70;
+            const abaikanKosong = document.getElementById('bobot-abaikan-kosong').checked;
+            const potongAlpa = parseFloat(document.getElementById('adv-potong-alpa').value) || 5;
+            const pembulatan = document.getElementById('adv-pembulatan').value;
+
+            // Sync katrol params
+            appState.katrolConfig.minVal = parseFloat(document.getElementById('rapor-katrol-min').value) || 75;
+            appState.katrolConfig.maxVal = parseFloat(document.getElementById('rapor-katrol-max').value) || 95;
+            appState.katrolConfig.poinTambah = parseFloat(document.getElementById('rapor-katrol-poin').value) || 0;
+            appState.katrolConfig.tidakTurun = document.getElementById('rapor-tidak-turun').checked;
+
+            // Ambil siswa yang punya nama atau nilai
+            const activeRows = mapelObj.rows.filter(r => r.nama.trim() !== '' || r.nh.some(v => v !== '') || r.asts !== '' || r.asas !== '');
+
+            // Hitung komponen dasar setiap siswa
+            const computed = activeRows.map((row, idx) => {
+                // Rata NH
+                const validNH = row.nh.map(v => parseFloat(v)).filter(v => !isNaN(v));
+                const rataNH = validNH.length ? validNH.reduce((a, b) => a + b, 0) / validNH.length : null;
+
+                const astsVal = parseFloat(row.asts);
+                const asasVal = parseFloat(row.asas);
+
+                // Nilai Hadir (dari alpa)
+                const alpa = parseFloat(row.a) || 0;
+                const nilaiHadir = Math.max(0, 100 - alpa * potongAlpa);
+
+                // Nilai Sikap (A=95, B=88.9/85, C=75, atau angka langsung)
+                let nilaiSikap = null;
+                if (row.sikap !== '' && row.sikap !== null) {
+                    const sUpper = String(row.sikap).trim().toUpperCase();
+                    if (sUpper === 'A') nilaiSikap = 95;
+                    else if (sUpper === 'B') nilaiSikap = 85;
+                    else if (sUpper === 'C') nilaiSikap = 75;
+                    else if (sUpper === 'D') nilaiSikap = 65;
+                    else if (!isNaN(parseFloat(sUpper))) nilaiSikap = parseFloat(sUpper);
+                }
+
+                // Nilai Keaktifan (skala 1-5 -> x20, atau skala 0-100)
+                let nilaiAktif = null;
+                if (row.aktif !== '' && row.aktif !== null && !isNaN(parseFloat(row.aktif))) {
+                    const ak = parseFloat(row.aktif);
+                    nilaiAktif = ak <= 5 ? ak * 20 : ak;
+                }
+
+                return {
+                    origRow: row,
+                    rataNH,
+                    asts: isNaN(astsVal) ? null : astsVal,
+                    asas: isNaN(asasVal) ? null : asasVal,
+                    nilaiHadir,
+                    nilaiSikap,
+                    nilaiAktif
+                };
+            });
+
+            // Jika target katrol adalah 'ujian', cari min/max ASTS dan ASAS kelas
+            const allAsts = computed.map(c => c.asts).filter(v => v !== null);
+            const allAsas = computed.map(c => c.asas).filter(v => v !== null);
+            const minAsts = allAsts.length ? Math.min(...allAsts) : 0;
+            const maxAsts = allAsts.length ? Math.max(...allAsts) : 100;
+            const minAsas = allAsas.length ? Math.min(...allAsas) : 0;
+            const maxAsas = allAsas.length ? Math.max(...allAsas) : 100;
+
+            // Fungsi pembantu hitung skor tertimbang
+            function calcWeightedScore(c, useKatrolUjian) {
+                let totalScore = 0;
+                let totalWeight = 0;
+
+                appState.bobot.forEach(b => {
+                    if (!b.aktif || b.persen <= 0) return;
+                    let val = null;
+
+                    if (b.id === 'harian' || b.id === 'formatif') val = c.rataNH;
+                    else if (b.id === 'asts') {
+                        val = c.asts;
+                        if (val !== null && useKatrolUjian) val = applyKatrolFormula(val, minAsts, maxAsts, kktp);
+                    }
+                    else if (b.id === 'asas') {
+                        val = c.asas;
+                        if (val !== null && useKatrolUjian) val = applyKatrolFormula(val, minAsas, maxAsas, kktp);
+                    }
+                    else if (b.id === 'kehadiran') val = c.nilaiHadir;
+                    else if (b.id === 'sikap') val = c.nilaiSikap;
+                    else if (b.id === 'keaktifan') val = c.nilaiAktif;
+
+                    if (val !== null) {
+                        totalScore += val * b.persen;
+                        totalWeight += b.persen;
+                    } else if (!abaikanKosong) {
+                        totalWeight += b.persen;
+                    }
+                });
+
+                return totalWeight > 0 ? totalScore / totalWeight : 0;
+            }
+
+            // Hitung nilai sebelum katrol (murni bobot) & nilai setelah katrol ujian
+            computed.forEach(c => {
+                c.sblmKatrol = calcWeightedScore(c, false);
+                c.afterUjianKatrol = appState.katrolConfig.target === 'ujian' ? calcWeightedScore(c, true) : c.sblmKatrol;
+            });
+
+            // Jika target katrol adalah 'rapor', katrol nilai akhir rapor
+            const allSblm = computed.map(c => c.sblmKatrol);
+            const minRapor = allSblm.length ? Math.min(...allSblm) : 0;
+            const maxRapor = allSblm.length ? Math.max(...allSblm) : 100;
+
+            computed.forEach(c => {
+                let finalRaw = c.afterUjianKatrol;
+                if (appState.katrolConfig.target === 'rapor') {
+                    finalRaw = applyKatrolFormula(c.sblmKatrol, minRapor, maxRapor, kktp);
+                }
+
+                c.nilaiRapor = pembulatan === 'round' ? Math.round(finalRaw) : Number(finalRaw.toFixed(1));
+                c.sblmKatrolRound = pembulatan === 'round' ? Math.round(c.sblmKatrol) : Number(c.sblmKatrol.toFixed(1));
+
+                // Predikat
+                if (c.nilaiRapor >= predA) c.predikat = 'A';
+                else if (c.nilaiRapor >= predB) c.predikat = 'B';
+                else if (c.nilaiRapor >= predC) c.predikat = 'C';
+                else c.predikat = 'D';
+
+                c.tuntas = c.nilaiRapor >= kktp;
+            });
+
+            // Hitung Rank dalam mapel
+            const sortedScores = [...computed].map(c => c.nilaiRapor).sort((a, b) => b - a);
+            computed.forEach(c => {
+                c.rank = sortedScores.indexOf(c.nilaiRapor) + 1;
+            });
+
+            return computed;
+        }
+
+        function recalculateAll() {
+            updateAutoSaveTime();
+            if (appState.currentStep === 4) renderSpreadsheet();
+            if (appState.currentStep === 5) renderHasilStep5();
+        }
+
+        // =====================================================================
+        // LANGKAH 4: RENDER SPREADSHEET & MAPEL TABS
+        // =====================================================================
+        function renderMapelTabs() {
+            const container = document.getElementById('mapel-tabs-container');
+            let html = appState.mapels.map((m, idx) => {
+                const isActive = idx === appState.activeMapelIdx;
+                return `
+                    <button onclick="pilihMapelTab(${idx})" class="px-3 py-1.5 rounded-full text-xs font-bold transition shrink-0 ${isActive ? 'bg-tealbrand-600 text-white shadow-xs' : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'}">
+                        ${m.nama}
+                    </button>
+                `;
+            }).join('');
+
+            html += `
+                <button onclick="openModal('modal-atur-mapel')" class="px-3 py-1.5 rounded-full border border-dashed border-tealbrand-500 text-tealbrand-700 hover:bg-tealbrand-50 text-xs font-bold shrink-0">
+                    + Mapel
+                </button>
+            `;
+            container.innerHTML = html;
+        }
+
+        function pilihMapelTab(idx) {
+            appState.activeMapelIdx = idx;
+            renderSpreadsheet();
+        }
+
+        function tambahMapelBaru() {
+            const input = document.getElementById('input-mapel-baru');
+            const nama = input.value.trim();
+            if (!nama) return;
+
+            // Salin daftar nama murid dari mapel pertama agar sinkron
+            const templateRows = appState.mapels[0].rows.map(r => ({
+                nama: r.nama,
+                nh: ['', '', '', '', '', ''],
+                asts: '',
+                asas: '',
+                s: r.s,
+                i: r.i,
+                a: r.a,
+                sikap: r.sikap,
+                aktif: r.aktif
+            }));
+
+            const singkatan = nama.split(' ').map(w => w[0]).join('').toUpperCase().slice(0, 4) || nama.slice(0, 4);
+            appState.mapels.push({
+                id: 'm' + Date.now(),
+                nama,
+                singkatan,
+                rows: templateRows
+            });
+
+            appState.activeMapelIdx = appState.mapels.length - 1;
+            input.value = '';
+            closeModal('modal-atur-mapel');
+            renderSpreadsheet();
+            showToast(`Mapel ${nama} ditambahkan`);
+        }
+
+        function renderKelolaMapelList() {
+            const list = document.getElementById('list-kelola-mapel');
+            list.innerHTML = appState.mapels.map((m, idx) => `
+                <div class="flex items-center justify-between p-2 rounded-lg bg-slate-50 border border-slate-200 text-xs">
+                    <span class="font-bold text-slate-700">${m.nama}</span>
+                    ${appState.mapels.length > 1 ? `<button onclick="hapusMapel(${idx})" class="text-rose-600 font-bold hover:underline">Hapus</button>` : '<span class="text-[10px] text-slate-400">Utama</span>'}
+                </div>
+            `).join('');
+        }
+
+        function hapusMapel(idx) {
+            if (appState.mapels.length <= 1) return;
+            appState.mapels.splice(idx, 1);
+            appState.activeMapelIdx = 0;
+            renderKelolaMapelList();
+            renderSpreadsheet();
+        }
+
+        function renderSpreadsheet() {
+            renderMapelTabs();
+            const mapel = appState.mapels[appState.activeMapelIdx];
+            document.getElementById('active-mapel-title').textContent = `Nilai ${mapel.nama}`;
+
+            const kktp = parseFloat(document.getElementById('rapor-kktp').value) || 75;
+            document.getElementById('mstat-kktp-label').textContent = `TUNTAS KKTP ${kktp}`;
+
+            // Update catatan katrol
+            const catMap = {
+                none: 'Mode tanpa katrol aktif. Nilai rapor murni sesuai pembobotan.',
+                ujian: 'Nilai ASTS dan ASAS sudah dikatrol dulu, baru digabung dengan nilai harian.',
+                rapor: 'Nilai dihitung sesuai bobot dulu, lalu hasil akhirnya dikatrol.'
+            };
+            document.getElementById('catatan-katrol-aktif').textContent = catMap[appState.katrolConfig.target];
+
+            // Hitung hasil mapel aktif
+            const computedList = hitungHasilMapel(mapel);
+            const computedMap = new Map();
+            computedList.forEach(c => computedMap.set(c.origRow, c));
+
+            // Update 4 kartu statistik atas tabel
+            const jmlSiswa = computedList.length;
+            document.getElementById('mstat-siswa').textContent = jmlSiswa;
+            if (jmlSiswa > 0) {
+                const avgAsli = computedList.reduce((s, c) => s + c.sblmKatrolRound, 0) / jmlSiswa;
+                const avgRapor = computedList.reduce((s, c) => s + c.nilaiRapor, 0) / jmlSiswa;
+                const jmlTuntas = computedList.filter(c => c.tuntas).length;
+                const maxR = Math.max(...computedList.map(c => c.nilaiRapor));
+                const minR = Math.min(...computedList.map(c => c.nilaiRapor));
+
+                document.getElementById('mstat-avg-asli').textContent = Math.round(avgAsli);
+                document.getElementById('mstat-avg-rapor').textContent = Math.round(avgRapor);
+                document.getElementById('mstat-tuntas').textContent = `${jmlTuntas} / ${jmlSiswa}`;
+                document.getElementById('mstat-minmax').textContent = `${maxR} / ${minR}`;
+            } else {
+                document.getElementById('mstat-avg-asli').textContent = '0';
+                document.getElementById('mstat-avg-rapor').textContent = '0';
+                document.getElementById('mstat-tuntas').textContent = '0 / 0';
+                document.getElementById('mstat-minmax').textContent = '0 / 0';
+            }
+
+            // Render Baris Tabel
+            const tbody = document.getElementById('spreadsheet-body');
+            tbody.innerHTML = mapel.rows.map((row, rIdx) => {
+                const comp = computedMap.get(row);
+                return `
+                    <tr class="border-b border-slate-200">
+                        <td class="border-r border-slate-200 px-2 py-1.5 text-center text-slate-400 font-semibold sticky left-0 bg-white z-10">${rIdx + 1}</td>
+                        <td class="border-r border-slate-200 p-0 sticky left-9 bg-amber-50/70 z-10">
+                            <input type="text" value="${escapeHTML(row.nama)}" data-row="${rIdx}" data-col="nama"
+                                onchange="updateCell(${rIdx}, 'nama', this.value)"
+                                onkeydown="handleSheetEnter(event, ${rIdx}, 'nama')"
+                                class="w-full px-2.5 py-1.5 bg-transparent font-medium text-slate-800 focus:outline-none focus:bg-yellow-100">
+                        </td>
+                        ${[0, 1, 2, 3, 4, 5].map(nhIdx => `
+                            <td class="border-r border-slate-200 p-0">
+                                <input type="number" value="${row.nh[nhIdx]}" data-row="${rIdx}" data-col="nh-${nhIdx}"
+                                    onchange="updateCell(${rIdx}, 'nh-${nhIdx}', this.value)"
+                                    onkeydown="handleSheetEnter(event, ${rIdx}, 'nh-${nhIdx}')"
+                                    class="w-12 px-1 py-1.5 text-center cell-yellow font-medium">
+                            </td>
+                        `).join('')}
+                        <td class="border-r border-slate-200 p-0">
+                            <input type="number" value="${row.asts}" data-row="${rIdx}" data-col="asts"
+                                onchange="updateCell(${rIdx}, 'asts', this.value)"
+                                onkeydown="handleSheetEnter(event, ${rIdx}, 'asts')"
+                                class="w-12 px-1 py-1.5 text-center cell-yellow font-medium">
+                        </td>
+                        <td class="border-r border-slate-200 p-0">
+                            <input type="number" value="${row.asas}" data-row="${rIdx}" data-col="asas"
+                                onchange="updateCell(${rIdx}, 'asas', this.value)"
+                                onkeydown="handleSheetEnter(event, ${rIdx}, 'asas')"
+                                class="w-12 px-1 py-1.5 text-center cell-yellow font-medium">
+                        </td>
+                        <td class="border-r border-slate-200 p-0">
+                            <input type="number" value="${row.s}" data-row="${rIdx}" data-col="s"
+                                onchange="updateCell(${rIdx}, 's', this.value)"
+                                onkeydown="handleSheetEnter(event, ${rIdx}, 's')"
+                                class="w-10 px-1 py-1.5 text-center cell-yellow">
+                        </td>
+                        <td class="border-r border-slate-200 p-0">
+                            <input type="number" value="${row.i}" data-row="${rIdx}" data-col="i"
+                                onchange="updateCell(${rIdx}, 'i', this.value)"
+                                onkeydown="handleSheetEnter(event, ${rIdx}, 'i')"
+                                class="w-10 px-1 py-1.5 text-center cell-yellow">
+                        </td>
+                        <td class="border-r border-slate-200 p-0">
+                            <input type="number" value="${row.a}" data-row="${rIdx}" data-col="a"
+                                onchange="updateCell(${rIdx}, 'a', this.value)"
+                                onkeydown="handleSheetEnter(event, ${rIdx}, 'a')"
+                                class="w-10 px-1 py-1.5 text-center cell-yellow">
+                        </td>
+                        <td class="border-r border-slate-200 p-0">
+                            <input type="text" value="${escapeHTML(String(row.sikap))}" data-row="${rIdx}" data-col="sikap"
+                                onchange="updateCell(${rIdx}, 'sikap', this.value)"
+                                onkeydown="handleSheetEnter(event, ${rIdx}, 'sikap')"
+                                class="w-11 px-1 py-1.5 text-center cell-yellow uppercase">
+                        </td>
+                        <td class="border-r border-slate-200 p-0">
+                            <input type="number" value="${row.aktif}" data-row="${rIdx}" data-col="aktif"
+                                onchange="updateCell(${rIdx}, 'aktif', this.value)"
+                                onkeydown="handleSheetEnter(event, ${rIdx}, 'aktif')"
+                                class="w-11 px-1 py-1.5 text-center cell-yellow">
+                        </td>
+
+                        <!-- Kolom Hasil Otomatis (Abu-abu) -->
+                        <td class="border-r border-slate-200 px-2 py-1.5 text-center cell-gray font-medium">${comp && comp.rataNH !== null ? comp.rataNH.toFixed(1).replace('.', ',') : ''}</td>
+                        <td class="border-r border-slate-200 px-2 py-1.5 text-center cell-gray font-medium">${comp ? comp.nilaiHadir : ''}</td>
+                        <td class="border-r border-slate-200 px-2 py-1.5 text-center cell-gray font-semibold">${comp ? comp.sblmKatrolRound : ''}</td>
+                        <td class="border-r border-slate-200 px-2 py-1.5 text-center bg-tealbrand-50 text-tealbrand-800 font-extrabold">${comp ? comp.nilaiRapor : ''}</td>
+                        <td class="border-r border-slate-200 px-2 py-1.5 text-center cell-gray font-bold">${comp ? comp.predikat : ''}</td>
+                        <td class="border-r border-slate-200 px-2 py-1.5 text-center cell-gray font-semibold">${comp ? comp.rank : ''}</td>
+                        <td class="px-2.5 py-1.5 text-center cell-gray font-semibold ${comp && !comp.tuntas ? 'text-rose-600' : 'text-emerald-700'}">${comp ? (comp.tuntas ? 'Tuntas' : 'Perlu Bimbingan') : ''}</td>
+                    </tr>
+                `;
+            }).join('');
+        }
+
+        function updateCell(rIdx, col, val) {
+            const mapel = appState.mapels[appState.activeMapelIdx];
+            const row = mapel.rows[rIdx];
+
+            if (col === 'nama') {
+                row.nama = val;
+                // Sinkronkan nama siswa ke mapel lain pada baris yang sama jika masih kosong
+                appState.mapels.forEach((m, mIdx) => {
+                    if (mIdx !== appState.activeMapelIdx && m.rows[rIdx] && !m.rows[rIdx].nama) {
+                        m.rows[rIdx].nama = val;
+                    }
+                });
+            } else if (col.startsWith('nh-')) {
+                const idx = parseInt(col.split('-')[1]);
+                row.nh[idx] = val === '' ? '' : Math.min(100, Math.max(0, parseFloat(val)));
+            } else if (col === 'sikap') {
+                row.sikap = val.toUpperCase();
+            } else {
+                row[col] = val === '' ? '' : parseFloat(val);
+            }
+
+            updateAutoSaveTime();
+            renderSpreadsheet();
+        }
+
+        // Navigasi Enter turun ke baris bawah seperti Excel
+        function handleSheetEnter(e, rIdx, col) {
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                const mapel = appState.mapels[appState.activeMapelIdx];
+                if (rIdx + 1 >= mapel.rows.length) {
+                    tambahBarisSiswa(1);
+                }
+                setTimeout(() => {
+                    const nextInput = document.querySelector(`input[data-row="${rIdx + 1}"][data-col="${col}"]`);
+                    if (nextInput) nextInput.focus();
+                }, 20);
+            }
+        }
+
+        function tambahBarisSiswa(jumlah) {
+            appState.mapels.forEach(m => {
+                for (let k = 0; k < jumlah; k++) {
+                    m.rows.push({
+                        nama: '',
+                        nh: ['', '', '', '', '', ''],
+                        asts: '',
+                        asas: '',
+                        s: '',
+                        i: '',
+                        a: '',
+                        sikap: '',
+                        aktif: ''
+                    });
+                }
+            });
+            renderSpreadsheet();
+        }
+
+        function isiContohRapor() {
+            const contohSiswa = [
+                { nama: 'Adi', nh: [42, 45, 60, 55, 45, 40], asts: 61, asas: 60, s: 2, i: 0, a: 0, sikap: 'B', aktif: 4 },
+                { nama: 'Budi Santoso', nh: [78, 80, 75, 82, 79, 80], asts: 74, asas: 76, s: 0, i: 1, a: 0, sikap: 'A', aktif: 4 },
+                { nama: 'Citra Lestari', nh: [88, 90, 92, 85, 89, 91], asts: 88, asas: 90, s: 0, i: 0, a: 0, sikap: 'A', aktif: 5 },
+                { nama: 'Dewi Anggraini', nh: [65, 68, 70, 64, 66, 72], asts: 62, asas: 65, s: 1, i: 0, a: 1, sikap: 'B', aktif: 3 },
+                { nama: 'Eko Prasetyo', nh: [72, 74, 70, 75, 73, 76], asts: 70, asas: 72, s: 0, i: 0, a: 0, sikap: 'B', aktif: 4 }
+            ];
+            const mapel = appState.mapels[appState.activeMapelIdx];
+            contohSiswa.forEach((c, idx) => {
+                if (!mapel.rows[idx]) tambahBarisSiswa(1);
+                mapel.rows[idx] = JSON.parse(JSON.stringify(c));
+            });
+            renderSpreadsheet();
+            showToast('5 data contoh siswa berhasil diisi!');
+        }
+
+        function unduhTemplateRapor() {
+            const wsData = [
+                ["No", "Nama Murid", "NH 1", "NH 2", "NH 3", "NH 4", "NH 5", "NH 6", "ASTS", "ASAS", "S", "I", "A", "Sikap", "Aktif"],
+                [1, "Adi", 42, 45, 60, 55, 45, 40, 61, 60, 2, 0, 0, "B", 4],
+                [2, "Budi Santoso", 78, 80, 75, 82, 79, 80, 74, 76, 0, 1, 0, "A", 4]
+            ];
+            const wb = XLSX.utils.book_new();
+            const ws = XLSX.utils.aoa_to_sheet(wsData);
+            XLSX.utils.book_append_sheet(wb, ws, "Template Nilai");
+            XLSX.writeFile(wb, "Template_Nilai_Rapor.xlsx");
+            showToast('Template Excel diunduh!');
+        }
+
+        function handleRaporExcelUpload(e) {
+            const file = e.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = function(evt) {
+                try {
+                    const data = new Uint8Array(evt.target.result);
+                    const wb = XLSX.read(data, { type: 'array' });
+                    const ws = wb.Sheets[wb.SheetNames[0]];
+                    const rows = XLSX.utils.sheet_to_json(ws, { header: 1 });
+
+                    const mapel = appState.mapels[appState.activeMapelIdx];
+                    const imported = [];
+                    rows.forEach((r, idx) => {
+                        if (idx === 0) return; // skip header
+                        if (!r || !r[1]) return;
+                        imported.push({
+                            nama: String(r[1]).trim(),
+                            nh: [r[2] ?? '', r[3] ?? '', r[4] ?? '', r[5] ?? '', r[6] ?? '', r[7] ?? ''],
+                            asts: r[8] ?? '',
+                            asas: r[9] ?? '',
+                            s: r[10] ?? '',
+                            i: r[11] ?? '',
+                            a: r[12] ?? '',
+                            sikap: r[13] ?? '',
+                            aktif: r[14] ?? ''
+                        });
+                    });
+
+                    if (imported.length > 0) {
+                        while (imported.length < 10) {
+                            imported.push({ nama: '', nh: ['', '', '', '', '', ''], asts: '', asas: '', s: '', i: '', a: '', sikap: '', aktif: '' });
+                        }
+                        mapel.rows = imported;
+                        renderSpreadsheet();
+                        showToast(`Berhasil mengimpor ${imported.filter(x => x.nama).length} siswa!`);
+                    }
+                } catch (err) {
+                    showToast('Gagal membaca file Excel.');
+                }
+            };
+            reader.readAsArrayBuffer(file);
+            e.target.value = '';
+        }
+
+        // =====================================================================
+        // LANGKAH 5: RENDER HASIL LEGER, RANKING, ANALISIS & GRAFIK
+        // =====================================================================
+        function renderHasilStep5() {
+            const kktp = parseFloat(document.getElementById('rapor-kktp').value) || 75;
+            document.getElementById('badge-kktp-merah').textContent = `Merah muda = di bawah KKTP ${kktp}`;
+            document.getElementById('badge-jml-mapel').textContent = `${appState.mapels.length} mapel`;
+
+            // Hitung per mapel
+            const hasilPerMapel = appState.mapels.map(m => ({
+                mapel: m,
+                data: hitungHasilMapel(m)
+            }));
+
+            // Kumpulkan daftar siswa unik berdasarkan baris terisi
+            const maxRows = Math.max(...appState.mapels.map(m => m.rows.length));
+            const legerSiswa = [];
+
+            for (let rIdx = 0; rIdx < maxRows; rIdx++) {
+                let namaSiswa = '';
+                appState.mapels.forEach(m => {
+                    if (m.rows[rIdx] && m.rows[rIdx].nama.trim()) {
+                        namaSiswa = m.rows[rIdx].nama.trim();
+                    }
+                });
+                if (!namaSiswa) continue;
+
+                const nilaiMapel = {};
+                let sumRapor = 0;
+                let countMapel = 0;
+
+                hasilPerMapel.forEach(hm => {
+                    const found = hm.data.find(d => d.origRow === hm.mapel.rows[rIdx]);
+                    if (found) {
+                        nilaiMapel[hm.mapel.id] = found.nilaiRapor;
+                        sumRapor += found.nilaiRapor;
+                        countMapel++;
+                    } else {
+                        nilaiMapel[hm.mapel.id] = null;
+                    }
+                });
+
+                const rataRata = countMapel > 0 ? sumRapor / countMapel : 0;
+                legerSiswa.push({
+                    nama: namaSiswa,
+                    nilaiMapel,
+                    jumlah: sumRapor,
+                    rataRata
+                });
+            }
+
+            // Urutkan peringkat
+            const sortedRanking = [...legerSiswa].sort((a, b) => b.rataRata - a.rataRata);
+            legerSiswa.forEach(s => {
+                s.rank = sortedRanking.findIndex(x => x.rataRata === s.rataRata) + 1;
+            });
+
+            // 1. Render Tabel Leger
+            const legerTable = document.getElementById('leger-table');
+            let legerHead = `
+                <thead>
+                    <tr class="bg-tealbrand-800 text-white text-[11px]">
+                        <th class="border border-tealbrand-700 px-2.5 py-2 text-center w-9">No</th>
+                        <th class="border border-tealbrand-700 px-3 py-2 text-left">Nama Murid</th>
+                        ${appState.mapels.map(m => `<th class="border border-tealbrand-700 px-2.5 py-2 text-center">${m.singkatan}</th>`).join('')}
+                        <th class="border border-slate-600 bg-slate-700 px-2.5 py-2 text-center">Jumlah</th>
+                        <th class="border border-slate-600 bg-slate-700 px-2.5 py-2 text-center">Rata-rata</th>
+                        <th class="border border-slate-600 bg-slate-700 px-2.5 py-2 text-center">Rank</th>
+                    </tr>
+                </thead>
+            `;
+
+            let legerBody = `<tbody>` + (legerSiswa.length === 0
+                ? `<tr><td colspan="${appState.mapels.length + 5}" class="py-6 text-center text-slate-400">Belum ada data siswa diisi di Langkah 4.</td></tr>`
+                : legerSiswa.map((s, idx) => `
+                    <tr class="border-b border-slate-200">
+                        <td class="border-r border-slate-200 px-2 py-2 text-center text-slate-500">${idx + 1}</td>
+                        <td class="border-r border-slate-200 px-3 py-2 font-semibold bg-amber-50/50 text-slate-800">${escapeHTML(s.nama)}</td>
+                        ${appState.mapels.map(m => {
+                            const val = s.nilaiMapel[m.id];
+                            const isBelow = val !== null && val < kktp;
+                            return `<td class="border-r border-slate-200 px-2.5 py-2 text-center font-bold ${isBelow ? 'bg-rose-50 text-rose-600' : 'text-slate-800'}">${val !== null ? val : '-'}</td>`;
+                        }).join('')}
+                        <td class="border-r border-slate-200 px-2.5 py-2 text-center bg-slate-50 font-bold">${s.jumlah.toFixed(2).replace('.', ',')}</td>
+                        <td class="border-r border-slate-200 px-2.5 py-2 text-center bg-tealbrand-50 text-tealbrand-800 font-extrabold">${s.rataRata.toFixed(2).replace('.', ',')}</td>
+                        <td class="px-2.5 py-2 text-center bg-slate-50 font-bold">${s.rank}</td>
+                    </tr>
+                `).join('')) + `</tbody>`;
+            legerTable.innerHTML = legerHead + legerBody;
+
+            // 2. Daftar Peringkat
+            const rankContainer = document.getElementById('ranking-list');
+            rankContainer.innerHTML = sortedRanking.slice(0, 10).map((s, idx) => `
+                <div class="flex items-center justify-between p-2.5 rounded-xl bg-slate-50 border border-slate-200/80 text-xs">
+                    <div class="flex items-center gap-2.5">
+                        <span class="w-6 h-6 rounded-full ${idx === 0 ? 'bg-amber-400 text-slate-900' : 'bg-slate-200 text-slate-700'} font-extrabold flex items-center justify-center text-[11px]">${idx + 1}</span>
+                        <span class="font-bold text-slate-800">${escapeHTML(s.nama)}</span>
+                    </div>
+                    <span class="font-extrabold text-slate-700">${s.rataRata.toFixed(2).replace('.', ',')}</span>
+                </div>
+            `).join('') || '<p class="text-xs text-slate-400">Belum ada data peringkat.</p>';
+
+            // 3. Tombol Salin Nilai ke e-Rapor
+            const copyContainer = document.getElementById('erapor-copy-buttons');
+            copyContainer.innerHTML = appState.mapels.map((m, idx) => `
+                <button onclick="salinKolomErapor(${idx})" class="px-3 py-2 rounded-lg border border-slate-200 hover:border-tealbrand-600 hover:bg-tealbrand-50 text-xs font-bold text-slate-700 flex items-center gap-1.5 transition">
+                    <i data-lucide="copy" class="w-3.5 h-3.5 text-tealbrand-600"></i> ${m.singkatan}
+                </button>
+            `).join('');
+
+            // 4. Analisis per Mapel & 5. Sebaran Predikat & 6. Grafik & 7. Pendampingan
+            const analisisTable = document.getElementById('analisis-mapel-table');
+            let totalPred = { A: 0, B: 0, C: 0, D: 0 };
+            let totalNilaiAll = 0;
+            const perluPendampingan = [];
+
+            let analisisRowsHtml = hasilPerMapel.map(hm => {
+                const list = hm.data;
+                const n = list.length;
+                const rataAsli = n ? list.reduce((a, b) => a + b.sblmKatrol, 0) / n : 0;
+                const rataRapor = n ? list.reduce((a, b) => a + b.nilaiRapor, 0) / n : 0;
+                const maxR = n ? Math.max(...list.map(x => x.nilaiRapor)) : 0;
+                const minR = n ? Math.min(...list.map(x => x.nilaiRapor)) : 0;
+                const tuntas = list.filter(x => x.tuntas).length;
+                const belum = n - tuntas;
+                const pct = n ? Math.round((tuntas / n) * 100) : 0;
+
+                list.forEach(item => {
+                    totalPred[item.predikat]++;
+                    totalNilaiAll++;
+                    if (!item.tuntas && item.origRow.nama.trim()) {
+                        perluPendampingan.push({ nama: item.origRow.nama.trim(), mapel: hm.mapel.singkatan });
+                    }
+                });
+
+                hm.rataAsli = rataAsli;
+                hm.rataRapor = rataRapor;
+
+                return `
+                    <tr class="border-b border-slate-100 text-center">
+                        <td class="px-3 py-2 text-left font-bold text-slate-800">${hm.mapel.nama}</td>
+                        <td class="px-2.5 py-2 text-slate-600">${rataAsli.toFixed(2).replace('.', ',')}</td>
+                        <td class="px-2.5 py-2 font-extrabold text-slate-900">${rataRapor.toFixed(2).replace('.', ',')}</td>
+                        <td class="px-2.5 py-2 text-slate-600">${maxR}</td>
+                        <td class="px-2.5 py-2 text-slate-600">${minR}</td>
+                        <td class="px-2.5 py-2 text-emerald-600 font-bold">${tuntas}</td>
+                        <td class="px-2.5 py-2 text-rose-600 font-bold">${belum}</td>
+                        <td class="px-2.5 py-2 bg-tealbrand-50 text-tealbrand-800 font-extrabold">${pct}%</td>
+                    </tr>
+                `;
+            }).join('');
+
+            analisisTable.innerHTML = `
+                <thead>
+                    <tr class="bg-tealbrand-800 text-white text-[11px]">
+                        <th class="px-3 py-2 text-left">Mapel</th>
+                        <th class="px-2.5 py-2">Rata Asli</th>
+                        <th class="px-2.5 py-2">Rata Rapor</th>
+                        <th class="px-2.5 py-2">Tertinggi</th>
+                        <th class="px-2.5 py-2">Terendah</th>
+                        <th class="px-2.5 py-2">Tuntas</th>
+                        <th class="px-2.5 py-2">Belum</th>
+                        <th class="px-2.5 py-2 bg-slate-700">% Tuntas</th>
+                    </tr>
+                </thead>
+                <tbody>${analisisRowsHtml}</tbody>
+            `;
+
+            // Render Bar Sebaran Predikat
+            const pBar = document.getElementById('predikat-bar');
+            const pLeg = document.getElementById('predikat-legend');
+            if (totalNilaiAll > 0) {
+                const pA = Math.round((totalPred.A / totalNilaiAll) * 100);
+                const pB = Math.round((totalPred.B / totalNilaiAll) * 100);
+                const pC = Math.round((totalPred.C / totalNilaiAll) * 100);
+                const pD = Math.max(0, 100 - pA - pB - pC);
+
+                pBar.innerHTML = `
+                    <div style="width:${pA}%" class="bg-emerald-500 h-full"></div>
+                    <div style="width:${pB}%" class="bg-tealbrand-500 h-full"></div>
+                    <div style="width:${pC}%" class="bg-amber-400 h-full"></div>
+                    <div style="width:${pD}%" class="bg-rose-500 h-full"></div>
+                `;
+                pLeg.innerHTML = `
+                    <span>A: ${totalPred.A} (${pA}%)</span>
+                    <span>B: ${totalPred.B} (${pB}%)</span>
+                    <span>C: ${totalPred.C} (${pC}%)</span>
+                    <span>D: ${totalPred.D} (${pD}%)</span>
+                `;
+            } else {
+                pBar.innerHTML = '<div class="w-full bg-slate-200 h-full"></div>';
+                pLeg.innerHTML = '<span>A: 0 (0%)</span><span>B: 0 (0%)</span><span>C: 0 (0%)</span><span>D: 0 (0%)</span>';
+            }
+
+            // Render Grafik Rata-rata Asli vs Rapor
+            const grafikContainer = document.getElementById('grafik-perbandingan');
+            grafikContainer.innerHTML = hasilPerMapel.map(hm => `
+                <div class="flex items-center gap-3 text-xs">
+                    <div class="w-14 font-bold text-slate-600 truncate">${hm.mapel.singkatan}</div>
+                    <div class="flex-1 space-y-1">
+                        <div class="flex items-center gap-2">
+                            <div class="h-2 rounded-full bg-slate-400" style="width: ${Math.min(100, hm.rataAsli)}%"></div>
+                            <span class="text-[11px] text-slate-500 font-semibold">${hm.rataAsli.toFixed(2).replace('.', ',')}</span>
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <div class="h-2 rounded-full bg-tealbrand-600" style="width: ${Math.min(100, hm.rataRapor)}%"></div>
+                            <span class="text-[11px] text-tealbrand-800 font-bold">${hm.rataRapor.toFixed(2).replace('.', ',')}</span>
+                        </div>
+                    </div>
+                </div>
+            `).join('');
+
+            // Render Perlu Pendampingan
+            const pendContainer = document.getElementById('pendampingan-list');
+            pendContainer.innerHTML = perluPendampingan.length === 0
+                ? '<div class="p-3 rounded-xl bg-emerald-50 text-emerald-700 text-xs font-semibold">Semua siswa sudah tuntas mencapai KKTP!</div>'
+                : perluPendampingan.map(p => `
+                    <div class="flex items-center justify-between p-2.5 rounded-xl bg-rose-50/60 border border-rose-100 text-xs">
+                        <span class="font-bold text-slate-800">${escapeHTML(p.nama)}</span>
+                        <span class="font-bold text-rose-600">${p.mapel}</span>
+                    </div>
+                `).join('');
+
+            lucide.createIcons();
+        }
+
+        function salinKolomErapor(mapelIdx) {
+            const mapel = appState.mapels[mapelIdx];
+            const computed = hitungHasilMapel(mapel);
+            if (!computed.length) {
+                showToast('Belum ada nilai pada mapel ini.');
+                return;
+            }
+            const text = computed.map(c => c.nilaiRapor).join('\n');
+            copyTextFallback(text);
+            showToast(`Nilai ${mapel.nama} disalin! Siap paste ke e-Rapor.`);
+        }
+
+        function copyLegerClipboard() {
+            const mapel = appState.mapels[0];
+            const computed = hitungHasilMapel(mapel);
+            if (!computed.length) return;
+            const lines = ["No\tNama Murid\tNilai Rapor\tPredikat\tRank"];
+            computed.forEach((c, i) => {
+                lines.push(`${i + 1}\t${c.origRow.nama}\t${c.nilaiRapor}\t${c.predikat}\t${c.rank}`);
+            });
+            copyTextFallback(lines.join('\n'));
+            showToast('Tabel hasil disalin ke clipboard!');
+        }
+
+        function exportLegerExcel() {
+            const wb = XLSX.utils.book_new();
+            appState.mapels.forEach(m => {
+                const computed = hitungHasilMapel(m);
+                const wsData = [
+                    [`LEGER NILAI RAPOR - ${m.nama.toUpperCase()}`],
+                    [`Kelas: ${appState.kelas} | Semester: ${appState.semester} | KKTP: ${document.getElementById('rapor-kktp').value}`],
+                    [],
+                    ["No", "Nama Murid", "Rata NH", "Nilai Hadir", "Sebelum Katrol", "Nilai Rapor", "Predikat", "Rank", "Keterangan"],
+                    ...computed.map((c, idx) => [
+                        idx + 1,
+                        c.origRow.nama,
+                        c.rataNH !== null ? Number(c.rataNH.toFixed(1)) : '-',
+                        c.nilaiHadir,
+                        c.sblmKatrolRound,
+                        c.nilaiRapor,
+                        c.predikat,
+                        c.rank,
+                        c.tuntas ? "Tuntas" : "Perlu Bimbingan"
+                    ])
+                ];
+                const ws = XLSX.utils.aoa_to_sheet(wsData);
+                XLSX.utils.book_append_sheet(wb, ws, m.nama.slice(0, 30));
+            });
+
+            XLSX.writeFile(wb, `Leger_Rapor_Kelas_${appState.kelas}.xlsx`);
+            showToast('File Excel semua mapel berhasil diunduh!');
+        }
+
+        function konfirmasiResetData() {
+            openModal('modal-confirm-reset');
+        }
+
+        function eksekusiResetData() {
+            appState.mapels.forEach(m => {
+                m.rows = createInitialRows();
+                m.rows[0] = { nama: '', nh: ['', '', '', '', '', ''], asts: '', asas: '', s: '', i: '', a: '', sikap: '', aktif: '' };
+            });
+            closeModal('modal-confirm-reset');
+            goToStep(4);
+            showToast('Semua data siswa telah dikosongkan.');
+        }
+
+        // =====================================================================
+        // MODE B: LOGIKA KATROL CEPAT
+        // =====================================================================
+        function updateCepatMaxLabel() {
+            const val = document.getElementById('cepat-max').value || 100;
+            document.getElementById('label-cepat-max').textContent = val;
+        }
+
+        function setCepatMetode(metode) {
+            appState.cepatMode.metode = metode;
+            ['tambah', 'kktp', 'akar', 'proporsional'].forEach(m => {
+                const el = document.getElementById(`cmetode-${m}`);
+                if (m === metode) {
+                    el.className = 'p-3 rounded-xl border-2 border-tealbrand-600 bg-tealbrand-50/70 cursor-pointer transition';
+                } else {
+                    el.className = 'p-3 rounded-xl border border-slate-200 cursor-pointer transition';
+                }
+            });
+
+            const descMap = {
+                tambah: 'Semua nilai siswa ditambah poin tetap yang ditentukan, tidak melebihi Nilai Maks Katrol.',
+                kktp: 'Nilai siswa yang berada di bawah KKTP akan dinaikkan tepat ke angka KKTP. Yang sudah tuntas tetap.',
+                akar: 'Rumus: √nilai × 10. Contoh: nilai 64 → √64 × 10 = <strong>80</strong>. Nilai rendah naik lebih banyak secara proporsional.',
+                proporsional: 'Nilai tertinggi di kelas dijadikan setara dengan Nilai Maks Katrol, dan nilai lainnya naik seimbang secara proporsional.'
+            };
+            document.getElementById('cepat-desc-box').innerHTML = descMap[metode];
+            document.getElementById('cepat-tambah-input-box').classList.toggle('hidden', metode !== 'tambah');
+        }
+
+        function isiContohCepat() {
+            document.getElementById('cepat-textarea').value = [
+                "Budi Santoso, 70",
+                "Siti Rahma, 85",
+                "Andi Putra, 60",
+                "Dewi Sartika, 52",
+                "Rizky Pratama, 74",
+                "Nadia Putri, 64"
+            ].join('\n');
+            if (!document.getElementById('cepat-mapel').value) {
+                document.getElementById('cepat-mapel').value = 'Matematika';
+            }
+            showToast('Contoh nilai dimuat!');
+        }
+
+        function hapusContohCepat() {
+            document.getElementById('cepat-textarea').value = '';
+            document.getElementById('cepat-empty-state').classList.remove('hidden');
+            document.getElementById('cepat-result-container').classList.add('hidden');
+            document.getElementById('cepat-export-btns').classList.add('hidden');
+            appState.cepatMode.hasil = [];
+        }
+
+        function unduhTemplateCepat() {
+            const wsData = [["No", "Nama Siswa", "Nilai"], [1, "Budi Santoso", 70], [2, "Siti Rahma", 85], [3, "Andi Putra", 60]];
+            const wb = XLSX.utils.book_new();
+            const ws = XLSX.utils.aoa_to_sheet(wsData);
+            XLSX.utils.book_append_sheet(wb, ws, "Katrol Cepat");
+            XLSX.writeFile(wb, "Template_Katrol_Cepat.xlsx");
+            showToast('Template Excel diunduh!');
+        }
+
+        function handleCepatUpload(e) {
+            const file = e.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = function(evt) {
+                try {
+                    const data = new Uint8Array(evt.target.result);
+                    const wb = XLSX.read(data, { type: 'array' });
+                    const ws = wb.Sheets[wb.SheetNames[0]];
+                    const rows = XLSX.utils.sheet_to_json(ws, { header: 1 });
+                    const lines = [];
+                    rows.forEach(r => {
+                        if (!r || r.length < 2) return;
+                        let nama = '', nilai = NaN;
+                        if (r.length >= 3 && !isNaN(parseFloat(r[0])) && isNaN(parseFloat(r[1]))) {
+                            nama = String(r[1]).trim();
+                            nilai = parseFloat(String(r[2]).replace(',', '.'));
+                        } else {
+                            nama = String(r[0]).trim();
+                            nilai = parseFloat(String(r[1]).replace(',', '.'));
+                        }
+                        if (nama && !isNaN(nilai)) lines.push(`${nama}, ${nilai}`);
+                    });
+                    if (lines.length) {
+                        document.getElementById('cepat-textarea').value = lines.join('\n');
+                        showToast(`${lines.length} data siswa dibaca!`);
+                    }
+                } catch (err) {
+                    showToast('Gagal membaca file.');
+                }
+            };
+            reader.readAsArrayBuffer(file);
+            e.target.value = '';
+        }
+
+        function eksekusiKatrolCepat() {
+            const raw = document.getElementById('cepat-textarea').value.trim();
+            if (!raw) {
+                showToast('Isi data nama dan nilai siswa terlebih dahulu!');
+                return;
+            }
+
+            const kktp = parseFloat(document.getElementById('cepat-kktp').value) || 75;
+            const maxKatrol = parseFloat(document.getElementById('cepat-max').value) || 100;
+            const poinTambah = parseFloat(document.getElementById('cepat-poin-tambah').value) || 0;
+            const metode = appState.cepatMode.metode;
+
+            const siswaList = [];
+            raw.split(/\r?\n/).forEach(line => {
+                const t = line.trim();
+                if (!t) return;
+                let parts = t.split(/\t|;|,/);
+                if (parts.length < 2) {
+                    const m = t.match(/^(.*?)\s+(\d+(?:[.,]\d+)?)$/);
+                    if (m) parts = [m[1], m[2]];
+                }
+                if (parts.length >= 2) {
+                    const nama = parts[0].trim();
+                    const nilai = parseFloat(parts[parts.length - 1].trim().replace(',', '.'));
+                    if (nama && !isNaN(nilai)) siswaList.push({ nama, asli: nilai });
+                }
+            });
+
+            if (!siswaList.length) {
+                showToast('Format input tidak terbaca. Gunakan: Nama, Nilai');
+                return;
+            }
+
+            const maxAsli = Math.max(...siswaList.map(s => s.asli));
+            const hasil = siswaList.map((s, idx) => {
+                let baru = s.asli;
+                if (metode === 'tambah') baru = s.asli + poinTambah;
+                else if (metode === 'kktp') baru = s.asli < kktp ? kktp : s.asli;
+                else if (metode === 'akar') baru = Math.sqrt(Math.max(0, s.asli)) * 10;
+                else if (metode === 'proporsional') baru = maxAsli > 0 ? (s.asli / maxAsli) * maxKatrol : s.asli;
+
+                baru = Math.round(Math.min(maxKatrol, Math.max(s.asli, baru)));
+                return {
+                    no: idx + 1,
+                    nama: s.nama,
+                    asli: s.asli,
+                    delta: baru - s.asli,
+                    katrol: baru,
+                    tuntasAwal: s.asli >= kktp,
+                    tuntasAkhir: baru >= kktp
+                };
+            });
+
+            appState.cepatMode.hasil = hasil;
+
+            // Render Statistik & Tabel
+            document.getElementById('cepat-empty-state').classList.add('hidden');
+            document.getElementById('cepat-result-container').classList.remove('hidden');
+            document.getElementById('cepat-export-btns').classList.remove('hidden');
+
+            const n = hasil.length;
+            const avgA = (hasil.reduce((a, b) => a + b.asli, 0) / n).toFixed(1);
+            const avgK = (hasil.reduce((a, b) => a + b.katrol, 0) / n).toFixed(1);
+            const pctA = Math.round((hasil.filter(x => x.tuntasAwal).length / n) * 100);
+            const pctK = Math.round((hasil.filter(x => x.tuntasAkhir).length / n) * 100);
+
+            document.getElementById('cstat-avg').textContent = `${avgA} → ${avgK}`;
+            document.getElementById('cstat-before').textContent = `${pctA}%`;
+            document.getElementById('cstat-after').textContent = `${pctK}%`;
+
+            document.getElementById('cepat-result-body').innerHTML = hasil.map(r => `
+                <tr>
+                    <td class="py-2 px-2.5 text-center text-slate-400">${r.no}</td>
+                    <td class="py-2 px-2.5 font-semibold text-slate-800">${escapeHTML(r.nama)}</td>
+                    <td class="py-2 px-2.5 text-center text-slate-500">${r.asli}</td>
+                    <td class="py-2 px-2.5 text-center text-tealbrand-600 font-bold">+${r.delta}</td>
+                    <td class="py-2 px-2.5 text-center font-extrabold text-slate-900">${r.katrol}</td>
+                    <td class="py-2 px-2.5 text-center">
+                        <span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${r.tuntasAkhir ? 'bg-emerald-100 text-emerald-700' : 'bg-rose-100 text-rose-700'}">
+                            ${r.tuntasAkhir ? 'Tuntas' : 'Belum'}
+                        </span>
+                    </td>
+                </tr>
+            `).join('');
+
+            showToast('Katrol nilai selesai!');
+        }
+
+        function salinHasilCepat() {
+            const h = appState.cepatMode.hasil;
+            if (!h.length) return;
+            const text = ["No\tNama\tAsli\tKenaikan\tKatrol\tStatus", ...h.map(r => `${r.no}\t${r.nama}\t${r.asli}\t+${r.delta}\t${r.katrol}\t${r.tuntasAkhir ? 'Tuntas' : 'Belum'}`)].join('\n');
+            copyTextFallback(text);
+            showToast('Hasil katrol disalin!');
+        }
+
+        function exportExcelCepat() {
+            const h = appState.cepatMode.hasil;
+            if (!h.length) return;
+            const mapel = document.getElementById('cepat-mapel').value || 'Nilai';
+            const wsData = [
+                [`HASIL KATROL CEPAT - ${mapel.toUpperCase()}`],
+                [],
+                ["No", "Nama Siswa", "Nilai Asli", "Kenaikan", "Nilai Katrol", "Status"],
+                ...h.map(r => [r.no, r.nama, r.asli, r.delta, r.katrol, r.tuntasAkhir ? "Tuntas" : "Belum"])
+            ];
+            const wb = XLSX.utils.book_new();
+            const ws = XLSX.utils.aoa_to_sheet(wsData);
+            XLSX.utils.book_append_sheet(wb, ws, "Hasil Katrol");
+            XLSX.writeFile(wb, `Katrol_Cepat_${mapel.replace(/\s+/g, '_')}.xlsx`);
+            showToast('Excel berhasil diunduh!');
+        }
+
+        // =====================================================================
+        // CADANGAN DATA (SIMPAN & BUKA FILE JSON)
+        // =====================================================================
+        function simpanCadanganJSON() {
+            const blob = new Blob([JSON.stringify(appState, null, 2)], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `Cadangan_Katrol_Nilai_Kelas_${appState.kelas}.json`;
+            a.click();
+            URL.revokeObjectURL(url);
+            document.getElementById('backup-warning-box').classList.add('hidden');
+            showToast('File cadangan berhasil disimpan!');
+        }
+
+        function bukaCadanganJSON(e) {
+            const file = e.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = function(evt) {
+                try {
+                    const parsed = JSON.parse(evt.target.result);
+                    if (parsed && parsed.mapels) {
+                        Object.assign(appState, parsed);
+                        document.getElementById('rapor-kelas').value = appState.kelas;
+                        document.getElementById('rapor-semester').value = appState.semester;
+                        document.getElementById('rapor-kktp').value = appState.kktp;
+                        syncIdentitas();
+                        renderBobotList();
+                        setRaporTarget(appState.katrolConfig.target);
+                        setRaporMetode(appState.katrolConfig.metode);
+                        goToStep(appState.currentStep || 1);
+                        document.getElementById('backup-warning-box').classList.add('hidden');
+                        showToast('Cadangan data berhasil dipulihkan!');
+                    }
+                } catch (err) {
+                    showToast('File cadangan tidak valid.');
+                }
+            };
+            reader.readAsText(file);
+            e.target.value = '';
+        }
+
+        // =====================================================================
+        // HELPER CLIPBOARD & ESCAPE HTML
+        // =====================================================================
+        function copyTextFallback(text) {
+            const ta = document.createElement('textarea');
+            ta.value = text;
+            document.body.appendChild(ta);
+            ta.select();
+            document.execCommand('copy');
+            document.body.removeChild(ta);
+        }
+
+        function escapeHTML(str) {
+            return String(str).replace(/[&<>'"]/g, t => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;' }[t]));
+        }
+
+        // Inisialisasi Awal
+        window.onload = function() {
+            renderBobotList();
+            setRaporTarget('ujian');
+            setRaporMetode('minmax');
+            updateAutoSaveTime();
+            lucide.createIcons();
+        };
+    </script>
+</body>
+</html>
+
+```
